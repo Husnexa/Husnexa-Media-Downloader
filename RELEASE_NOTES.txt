@@ -1,4 +1,4 @@
-Husnexa - Release Notes & Build History
+Husnexa Media Downloader - Release Notes & Build History
 =======================================================
 
 [2026-10-24 01:15] v1.0.0: Initial release baseline
@@ -15,3 +15,9 @@ Husnexa - Release Notes & Build History
 [2026-11-12 01:25] v1.1.1: Fixed downloads freezing and the app staying stuck after restart; ready for the next link right after a download finishes.
 [2026-11-12 19:41] v1.2.0: Paste or drop a link to analyze it instantly, clearer Start button and sign-in status, and a Recent downloads panel on the main screen.
 [2026-11-12 20:13] v1.2.1: Finished downloads show their real size, the Update button says what is new, and closing mid-download no longer leaves partial files behind.
+[2026-11-14 00:11] v1.2.2: New name Husnexa Media Downloader, richer download queue, self-update via GitHub
+[2026-11-14 00:51] v1.2.3: Analyze now times out with a clear message instead of waiting forever
+[2026-11-28 03:35] v1.2.4: New app icon
+[2026-11-28 04:01] v1.2.5: New download-arrow app icon
+[2026-12-06 05:20] v1.2.6: UI fixes: keyboard-selectable quality options, visible Start button, reduced motion, in-place queue updates, new blue palette
+[2026-12-09 16:46] v1.2.7: Choose MP4 or MKV for video, optional folder per site, 8K label, pop-ups close with Escape, Clear All asks first, options on the Batch tab, clearer small text

@@ -24,6 +24,8 @@ import single_instance
 _CLIPBOARD_URL_REGEX = re.compile(r'https?://[^\s<>"]+')
 
 EXTENSION_COOKIE_WAIT_SECONDS = 15
+ANALYZE_TIMEOUT_SECONDS = 75
+ANALYZE_BULK_TIMEOUT_SECONDS = 150
 
 # File types the UI may open; anything else (e.g. .exe, .bat) is refused by play_file
 _PLAYABLE_EXTENSIONS = frozenset((
@@ -207,6 +209,8 @@ class DownloaderApi:
             "auto_cookies": True,
             "embed_metadata": False,
             "embed_subtitles": False,
+            "video_container": "mp4",
+            "site_folders": False,
         }
         if not os.path.isfile(sfile):
             return defaults
@@ -228,6 +232,8 @@ class DownloaderApi:
             current = self.get_settings()
             if isinstance(settings_dict, dict):
                 current.update(settings_dict)
+            current["video_container"] = "mkv" if str(current.get("video_container")).lower() == "mkv" else "mp4"
+            current["site_folders"] = bool(current.get("site_folders"))
             with open(sfile, "w", encoding="utf-8") as f:
                 json.dump(current, f, indent=2)
             return {"success": True, "settings": current}
@@ -370,12 +376,32 @@ class DownloaderApi:
         chosen, auto = self._cookie_args(cookie_browser)
         url = url.strip()
         downloader = _get_downloader()
-        try:
-            return downloader.with_cookie_fallback(
+        return self._with_deadline(
+            lambda: downloader.with_cookie_fallback(
                 url, lambda source: downloader.extract_video_info(url, cookie_browser=source), chosen, auto
-            )
-        except Exception as e:
-            return {"error": str(e)}
+            ),
+            url,
+        )
+
+    @staticmethod
+    def _with_deadline(work, url, seconds=ANALYZE_TIMEOUT_SECONDS):
+        """Runs an analysis on a helper thread so the screen never waits on it forever."""
+        box = {}
+
+        def run():
+            try:
+                box["result"] = work()
+            except Exception as e:
+                box["result"] = {"error": str(e)}
+
+        thread = threading.Thread(target=run, daemon=True)
+        thread.start()
+        thread.join(seconds)
+        if thread.is_alive():
+            _get_downloader().log_error(f"analysis timed out after {seconds}s: {url}")
+            return {"error": "This is taking too long. Check your internet connection (or VPN) and try again. "
+                             "If it keeps happening, open the link in your browser to see if it loads."}
+        return box.get("result", {"error": "Analysis failed."})
 
     def analyze_bulk(self, raw_text="", cookie_browser=None):
         """Analyzes a playlist link or multiple URLs."""
@@ -384,15 +410,16 @@ class DownloaderApi:
         chosen, auto = self._cookie_args(cookie_browser)
         text = raw_text.strip()
         downloader = _get_downloader()
-        try:
-            first_url = (downloader.URL_REGEX.findall(text) or [""])[0]
-            return downloader.with_cookie_fallback(
+        first_url = (downloader.URL_REGEX.findall(text) or [""])[0]
+        return self._with_deadline(
+            lambda: downloader.with_cookie_fallback(
                 first_url,
                 lambda source: downloader.extract_bulk_or_playlist_info(text, cookie_browser=source),
                 chosen, auto
-            )
-        except Exception as e:
-            return {"error": str(e)}
+            ),
+            first_url,
+            seconds=ANALYZE_BULK_TIMEOUT_SECONDS,
+        )
 
     def _make_progress_hook(self, single):
         """Builds a yt-dlp progress hook that pushes throttled progress to the UI.
@@ -453,6 +480,7 @@ class DownloaderApi:
         self._pause_event.set()
 
         chosen, auto = self._cookie_args(cookie_browser)
+        prefs = self.get_settings()
         progress_hook = self._make_progress_hook(single=True)
         downloader = _get_downloader()
 
@@ -473,6 +501,8 @@ class DownloaderApi:
                     embed_subtitles=embed_subtitles,
                     embed_metadata=embed_metadata,
                     cookie_browser=source,
+                    video_container=prefs.get("video_container"),
+                    site_folders=bool(prefs.get("site_folders")),
                 ),
                 chosen, auto, self._push_cookie_retry,
             )
@@ -529,6 +559,8 @@ class DownloaderApi:
                 embed_metadata=embed_metadata,
                 auto_cookies=auto,
                 on_cookie_retry=self._push_cookie_retry,
+                video_container=settings.get("video_container"),
+                site_folders=bool(settings.get("site_folders")),
             )
             return result
         except Exception as e:
@@ -538,14 +570,17 @@ class DownloaderApi:
         finally:
             self._download_gate.release()
 
-    def enqueue_download(self, url, media_type="video", quality="best", title="", options=None):
+    def enqueue_download(self, url, media_type="video", quality="best", title="", options=None, thumbnail=""):
         """Adds a download to the background queue."""
+        thumbnail = str(thumbnail or "")
+        if len(thumbnail) > 600 or not re.match(r"^https?://", thumbnail, re.IGNORECASE):
+            thumbnail = ""
         options = options if isinstance(options, dict) else {}
         kept = {k: options[k] for k in ("clip_start", "clip_end", "embed_subtitles", "embed_metadata") if k in options}
         if options.get("from_extension") is True:
             kept["from_extension"] = True
         try:
-            job = self._queue.add(url, media_type, quality, title=title, options=kept)
+            job = self._queue.add(url, media_type, quality, title=title, options=kept, thumbnail=thumbnail)
             return {"success": True, "job_id": job["id"]}
         except ValueError as e:
             return {"error": str(e)}
@@ -654,12 +689,28 @@ class DownloaderApi:
         progress_hook = self._make_progress_hook(single=True)
         named = bool(job["title"])
 
+        last_row_update = 0.0
+
         def hook(d):
-            nonlocal named
-            title = (d.get("info_dict") or {}).get("title")
+            nonlocal named, last_row_update
+            info = d.get("info_dict") or {}
+            title = info.get("title")
             if title and not named:
                 named = True
                 self._queue.update(job["id"], title=title)
+            if d.get("status") == "downloading":
+                now = time.monotonic()
+                if now - last_row_update >= 0.6:
+                    last_row_update = now
+                    downloaded = d.get("downloaded_bytes") or 0
+                    total = d.get("total_bytes") or d.get("total_bytes_estimate") or 0
+                    percent = round(downloaded / total * 100, 1) if total > 0 else 0
+                    size = f"{downloaded / 1048576:.1f} / {total / 1048576:.1f} MB" if total > 0 else f"{downloaded / 1048576:.1f} MB"
+                    self._queue.update(
+                        job["id"], percent=percent, size=size,
+                        speed=str(d.get("_speed_str") or "").strip(),
+                        eta=str(d.get("_eta_str") or "").strip(),
+                    )
             progress_hook(d)
 
         downloader = _get_downloader()
@@ -681,6 +732,8 @@ class DownloaderApi:
                 embed_metadata=bool(options.get("embed_metadata", settings.get("embed_metadata"))),
                 cookie_browser=cookie_browser,
                 cookie_file=cookie_file,
+                video_container=settings.get("video_container"),
+                site_folders=bool(settings.get("site_folders")),
             )
 
         def attempt(source):
@@ -967,7 +1020,7 @@ def main(listener=None, initial_request=None):
         sys.exit(1)
 
     window = webview.create_window(
-        title=f"Husnexa v{updater.APP_VERSION} — by M.Husnan",
+        title=f"Husnexa Media Downloader v{updater.APP_VERSION} — by M.Husnan",
         url=html_file,
         js_api=api,
         width=1040,

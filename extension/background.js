@@ -2,7 +2,7 @@
 const NATIVE_HOST = 'com.husnexa.host';
 const COOKIE_DOMAIN = 'youtube.com';
 const VIDEO_ID = /^[\w-]{11}$/;
-const SETUP_HELP = 'Husnexa helper not found. Install the app, then reload this page.';
+const SETUP_HELP = 'Husnexa Media Downloader helper not found. Install the app, then reload this page.';
 
 async function readCookies() {
   const cookies = await chrome.cookies.getAll({ domain: COOKIE_DOMAIN });

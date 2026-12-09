@@ -5,7 +5,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src https: http: data:; font-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
-  <title>Husnexa</title>
+  <title>Husnexa Media Downloader</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -21,9 +21,9 @@
     <!-- Header -->
     <header class="glass-panel app-header" data-tilt="true">
       <div class="header-brand">
-        <img class="brand-logo" src="logo.png" alt="Husnexa logo">
+        <img class="brand-logo" src="logo.png" alt="Husnexa Media Downloader logo">
         <div class="brand-text-col">
-          <div class="brand-title">Husnexa</div>
+          <div class="brand-title">Husnexa Media Downloader</div>
           <div class="brand-subtitle">Fast • Simple • Free<span class="brand-sep"></span><span class="brand-author">by M.Husnan</span></div>
         </div>
       </div>
@@ -74,7 +74,7 @@
       <div class="input-row">
         <input 
           type="text" 
-          id="singleUrlInput" 
+          id="singleUrlInput" aria-label="Video or audio link" 
           class="glass-input" 
           placeholder="Paste video or audio link..." 
           autocomplete="off"
@@ -146,18 +146,18 @@
           <!-- Audio Quality Options (MP3 / M4A / WAV) -->
           <div id="audioQualitySection" style="display: none;">
             <div class="audio-options-row">
-              <div class="audio-btn selected" data-audio-quality="MP3" id="audioMp3Btn">
+              <button type="button" class="audio-btn selected" data-audio-quality="MP3" id="audioMp3Btn" aria-pressed="true">
                 <div class="quality-label">🎵 MP3 • 320 kbps</div>
                 <div class="quality-sub" id="audioMp3Size">High quality audio</div>
-              </div>
-              <div class="audio-btn" data-audio-quality="M4A" id="audioM4aBtn">
+              </button>
+              <button type="button" class="audio-btn" data-audio-quality="M4A" id="audioM4aBtn" aria-pressed="false">
                 <div class="quality-label">⚡ M4A • Original</div>
                 <div class="quality-sub" id="audioM4aSize">Native AAC stream</div>
-              </div>
-              <div class="audio-btn" data-audio-quality="WAV" id="audioWavBtn">
+              </button>
+              <button type="button" class="audio-btn" data-audio-quality="WAV" id="audioWavBtn" aria-pressed="false">
                 <div class="quality-label">🎼 WAV • Lossless</div>
                 <div class="quality-sub" id="audioWavSize">Original studio PCM</div>
-              </div>
+              </button>
             </div>
           </div>
 
@@ -165,9 +165,9 @@
           <div class="preview-advanced-bar">
             <div class="clip-range-group">
               <span class="clip-range-label">✂️ Clip:</span>
-              <input type="text" id="clipStartInput" class="glass-input-clip" placeholder="Start (0:00)" title="Optional start time (e.g. 0:30 or 30)" />
-              <span style="color: var(--text-muted); font-size: 11px;">to</span>
-              <input type="text" id="clipEndInput" class="glass-input-clip" placeholder="End (MM:SS)" title="Optional end time (e.g. 2:15 or 135)" />
+              <input type="text" id="clipStartInput" aria-label="Clip start time" class="glass-input-clip" placeholder="Start (0:00)" title="Optional start time (e.g. 0:30 or 30)" />
+              <span style="color: var(--text-muted); font-size: 12px;">to</span>
+              <input type="text" id="clipEndInput" aria-label="Clip end time" class="glass-input-clip" placeholder="End (MM:SS)" title="Optional end time (e.g. 2:15 or 135)" />
             </div>
 
             <div class="preview-toggles-group">
@@ -178,6 +178,17 @@
               <label class="compact-toggle-label" title="Embed Metadata, Chapters & Thumbnail Artwork">
                 <input type="checkbox" id="embedMetaCheck" class="glass-check" />
                 <span>🏷️ Metadata & Art</span>
+              </label>
+              <label class="compact-toggle-label" title="Video file type. MP4 plays everywhere. MKV keeps every codec.">
+                <span>Video as</span>
+                <select id="containerSelect" class="glass-select-mini" aria-label="Video file type">
+                  <option value="mp4">MP4</option>
+                  <option value="mkv">MKV</option>
+                </select>
+              </label>
+              <label class="compact-toggle-label" title="Off: everything goes into your download folder. On: a sub-folder per site (YouTube, TikTok, ...).">
+                <input type="checkbox" id="siteFoldersCheck" class="glass-check" />
+                <span>Folder per site</span>
               </label>
             </div>
           </div>
@@ -190,7 +201,7 @@
       <div>
         <div class="section-subtitle">Playlist or Multi-URL Links</div>
         <textarea 
-          id="bulkTextarea" 
+          id="bulkTextarea" aria-label="Playlist link or list of links" 
           class="bulk-textarea" 
           placeholder="Paste YouTube Playlist URL, or paste multiple video links (one URL per line)..."
         ></textarea>
@@ -228,6 +239,28 @@
           </div>
         </div>
 
+        <div class="preview-toggles-group" id="bulkOptionsRow" style="flex-wrap: wrap;">
+          <label class="compact-toggle-label" title="Embed Closed Captions / Subtitles if available">
+            <input type="checkbox" id="embedSubsCheckBulk" class="glass-check" />
+            <span>Subtitles (CC)</span>
+          </label>
+          <label class="compact-toggle-label" title="Embed Metadata, Chapters & Thumbnail Artwork">
+            <input type="checkbox" id="embedMetaCheckBulk" class="glass-check" />
+            <span>Metadata & Art</span>
+          </label>
+          <label class="compact-toggle-label" title="Video file type. MP4 plays everywhere. MKV keeps every codec.">
+            <span>Video as</span>
+            <select id="containerSelectBulk" class="glass-select-mini" aria-label="Video file type">
+              <option value="mp4">MP4</option>
+              <option value="mkv">MKV</option>
+            </select>
+          </label>
+          <label class="compact-toggle-label" title="Off: everything goes into your download folder. On: a sub-folder per site (YouTube, TikTok, ...).">
+            <input type="checkbox" id="siteFoldersCheckBulk" class="glass-check" />
+            <span>Folder per site</span>
+          </label>
+        </div>
+
         <div id="bulkItemsList" class="bulk-items-list">
           <!-- Populated dynamically with item checkboxes -->
         </div>
@@ -246,8 +279,8 @@
       <div class="dest-divider"></div>
 
       <!-- Turbo Multi-Thread Accelerator Switch -->
-      <label class="turbo-toggle active" id="turboToggleContainer" title="8x Multi-Threaded Parallel Acceleration">
-        <span style="font-size: 13px; font-weight: 600;">⚡ Turbo 8x</span>
+      <label class="turbo-toggle active" id="turboToggleContainer" title="Downloads video parts over 8 parallel connections">
+        <span style="font-size: 13px; font-weight: 600;">⚡ Turbo · 8 threads</span>
         <div class="switch">
           <input type="checkbox" id="turboCheck" checked>
           <span class="slider"></span>
@@ -310,7 +343,7 @@
         <span>📁</span> Show in Folder
       </button>
       <button class="glass-btn-icon" id="newDownloadBtn" style="flex: 0.8; padding: 14px; font-size: 14px;">
-        <span>✨</span> New
+        New
       </button>
     </div>
 
@@ -338,9 +371,9 @@
     <footer class="app-footer">
       <div class="footer-left">
         <span><strong id="footerYtdlpVer">yt-dlp core</strong> • FFmpeg</span>
-        <span class="version-tag-pill" id="footerAppVer">v1.0.6</span>
+        <span class="version-tag-pill" id="footerAppVer">--</span>
       </div>
-      <span class="footer-credit">Husnexa <span class="footer-by">· Crafted by</span> <span class="footer-author">M.Husnan</span></span>
+      <span class="footer-credit">Husnexa Media Downloader <span class="footer-by">· Crafted by</span> <span class="footer-author">M.Husnan</span></span>
     </footer>
   </div>
 
@@ -399,23 +432,18 @@
 
           <div class="cookie-browser-grid">
             <button class="cookie-browser-btn" data-browser="chrome">
-              <span class="browser-icon">🌐</span>
               <span>Chrome</span>
             </button>
             <button class="cookie-browser-btn" data-browser="edge">
-              <span class="browser-icon">🌊</span>
               <span>Edge</span>
             </button>
             <button class="cookie-browser-btn" data-browser="brave">
-              <span class="browser-icon">🦁</span>
               <span>Brave</span>
             </button>
             <button class="cookie-browser-btn" data-browser="firefox">
-              <span class="browser-icon">🦊</span>
               <span>Firefox</span>
             </button>
             <button class="cookie-browser-btn" data-browser="none">
-              <span class="browser-icon">🚫</span>
               <span>Disabled</span>
             </button>
           </div>
@@ -524,7 +552,7 @@
             <div class="update-item-title-group">
               <span class="update-item-icon">💎</span>
               <div>
-                <div class="update-item-name">Husnexa</div>
+                <div class="update-item-name">Husnexa Media Downloader</div>
                 <div class="update-item-desc">Liquid Glass Desktop Application</div>
               </div>
             </div>
@@ -532,7 +560,7 @@
           </div>
 
           <div class="update-item-versions">
-            <span>Installed: <strong id="modalAppInstalled">v1.0.6</strong></span>
+            <span>Installed: <strong id="modalAppInstalled">--</strong></span>
             <span>Latest: <strong id="modalAppLatest">--</strong></span>
           </div>
 

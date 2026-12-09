@@ -11,9 +11,9 @@ import hashlib
 from concurrent.futures import ThreadPoolExecutor
 import requests
 
-APP_VERSION = "1.2.1"
-# App self-update is off for Husnexa (no release feed yet). Set "owner/repo" to turn it on.
-GITHUB_REPO = ""
+APP_VERSION = "1.2.7"
+# App self-update checks the latest GitHub release of this "owner/repo". Empty turns it off.
+GITHUB_REPO = "Husnexa/Husnexa-Media-Downloader"
 PYPI_URL = "https://pypi.org/pypi/yt-dlp/json"
 EJS_PYPI_URL = "https://pypi.org/pypi/yt-dlp-ejs/{version}/json"
 

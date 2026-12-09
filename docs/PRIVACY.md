@@ -1,15 +1,15 @@
 # Privacy Policy
 
-**Husnexa and its browser extension**
+**Husnexa Media Downloader and its browser extension**
 Last updated: 1 November 2026
 
-Husnexa runs on your own PC. The developer has no server and receives none of your data. There are no accounts, analytics or advertising.
+Husnexa Media Downloader runs on your own PC. The developer has no server and receives none of your data. There are no accounts, analytics or advertising.
 
 ## What the browser extension handles
 
 | Data | When | Where it goes |
 |---|---|---|
-| The YouTube video link, title and format you chose | When you click a download option | To the Husnexa app on your PC |
+| The YouTube video link, title and format you chose | When you click a download option | To the Husnexa Media Downloader app on your PC |
 | Your YouTube cookies | Only when a download needs sign-in and automatic sign-in retry is on | To the app on your PC, for that download |
 
 The extension can only read cookies for `youtube.com`. It does not read your cookies until a download you started needs them.
@@ -34,4 +34,4 @@ The app connects to the sites you download from. It also contacts GitHub and PyP
 
 ## Changes and contact
 
-Changes to this policy are published in the project's GitHub repository. Questions can be raised at <https://github.com/husnexa/husnexa/issues>.
+Changes to this policy are published in the project's GitHub repository. Questions can be raised at <https://github.com/Husnexa/Husnexa-Media-Downloader/issues>.

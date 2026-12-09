@@ -391,10 +391,9 @@ def append_to_history(title, platform, media_type, quality, file_path, url=None,
         fsize = format_bytes(os.path.getsize(file_path)) if os.path.isfile(file_path) else ""
         if media_type == 'audio':
             fmt_label = str(quality)
-        elif str(quality).isdigit():
-            fmt_label = f"{quality}p MP4"
         else:
-            fmt_label = "Best MP4"
+            file_type = os.path.splitext(file_path)[1].lstrip(".").upper() or "MP4"
+            fmt_label = f"{quality}p {file_type}" if str(quality).isdigit() else f"Best {file_type}"
         item = {
             "id": str(int(time.time() * 1000)),
             "title": title or os.path.basename(file_path),
@@ -436,6 +435,7 @@ def extract_video_info(url, cookie_browser=None):
         'quiet': True,
         'no_warnings': True,
         'extract_flat': False,
+        'socket_timeout': 15,
     }
     ydl_opts.update(get_impersonate_args())
     ydl_opts.update(get_cookie_opts(cookie_browser))
@@ -470,7 +470,9 @@ def extract_video_info(url, cookie_browser=None):
             if height and vcodec != 'none':
                 fps = f.get('fps') or 30
                 
-                if height >= 2160:
+                if height >= 4320:
+                    prefix = "8K • "
+                elif height >= 2160:
                     prefix = "4K • "
                 elif height >= 1440:
                     prefix = "2K • "
@@ -567,6 +569,7 @@ def extract_bulk_or_playlist_info(raw_text, cookie_browser=None):
         platform = detect_platform(url)
         ydl_opts = {
             'extract_flat': 'in_playlist',
+            'socket_timeout': 15,
             'quiet': True,
             'no_warnings': True,
             'skip_download': True,
@@ -635,7 +638,8 @@ def extract_bulk_or_playlist_info(raw_text, cookie_browser=None):
 def download_media(url, media_type, quality_option, output_path, progress_hook=None,
                    turbo_threads=8, cancel_event=None, pause_event=None,
                    clip_start=None, clip_end=None, embed_subtitles=False,
-                   embed_metadata=False, cookie_browser=None, cookie_file=None):
+                   embed_metadata=False, cookie_browser=None, cookie_file=None,
+                   video_container='mp4', site_folders=False):
     """
     Downloads media across any supported site:
     - media_type: 'video' or 'audio'
@@ -648,9 +652,15 @@ def download_media(url, media_type, quality_option, output_path, progress_hook=N
     - embed_metadata: embed metadata & thumbnail artwork
     - cookie_browser: browser name to extract cookies from
     - cookie_file: path to a cookies.txt to use for this download
+    - video_container: 'mp4' (default) or 'mkv' for video downloads
+    - site_folders: save into one sub-folder per site (YouTube, TikTok, ...)
     """
     ffmpeg_exe = get_ffmpeg_path()
-    outtmpl = os.path.join(output_path, '%(title).150B.%(ext)s')
+    video_container = 'mkv' if str(video_container).lower() == 'mkv' else 'mp4'
+    if site_folders:
+        outtmpl = os.path.join(output_path, '%(extractor_key|Other)s', '%(title).150B.%(ext)s')
+    else:
+        outtmpl = os.path.join(output_path, '%(title).150B.%(ext)s')
     
     ydl_opts = {
         'outtmpl': outtmpl,
@@ -747,8 +757,16 @@ def download_media(url, media_type, quality_option, output_path, progress_hook=N
         # Audio extraction must run before metadata/thumbnail embedding.
         ydl_opts['postprocessors'] = [audio_pp] + ydl_opts.get('postprocessors', [])
     else:
+        if video_container == 'mkv':
+            # MKV takes any codec, so pick the best streams without an extension limit.
+            if quality_option == "best" or not str(quality_option).isdigit():
+                fmt = 'bestvideo+bestaudio/best'
+            else:
+                height = int(quality_option)
+                fmt = f'bestvideo[height<={height}]+bestaudio/best[height<={height}]/best'
+            ydl_opts.update({'format': fmt, 'merge_output_format': 'mkv'})
         # Video MP4 (Universal format selector)
-        if quality_option == "best" or not str(quality_option).isdigit():
+        elif quality_option == "best" or not str(quality_option).isdigit():
             ydl_opts.update({
                 'format': 'bestvideo[ext=mp4]+bestaudio[ext=m4a]/bestvideo+bestaudio/best[ext=mp4]/best',
                 'merge_output_format': 'mp4',
@@ -761,7 +779,7 @@ def download_media(url, media_type, quality_option, output_path, progress_hook=N
             })
 
     audio_ext = 'wav' if q_upper == 'WAV' else ('m4a' if q_upper == 'M4A' else 'mp3')
-    final_ext = audio_ext if media_type == 'audio' else 'mp4'
+    final_ext = audio_ext if media_type == 'audio' else video_container
     final_file = None
 
     try:
@@ -858,7 +876,8 @@ def download_bulk_queue(items, media_type, quality_option, output_path,
                         overall_hook=None, item_hook=None, cancel_event=None,
                         pause_event=None, turbo_threads=8, cookie_browser=None,
                         embed_subtitles=False, embed_metadata=False,
-                        auto_cookies=True, on_cookie_retry=None):
+                        auto_cookies=True, on_cookie_retry=None,
+                        video_container='mp4', site_folders=False):
     """
     Sequentially downloads a batch of items from any mix of platforms with optional Turbo acceleration.
     """
@@ -892,7 +911,9 @@ def download_bulk_queue(items, media_type, quality_option, output_path,
                     pause_event=pause_event,
                     embed_subtitles=embed_subtitles,
                     embed_metadata=embed_metadata,
-                    cookie_browser=source
+                    cookie_browser=source,
+                    video_container=video_container,
+                    site_folders=site_folders,
                 ),
                 cookie_browser, auto_cookies, on_cookie_retry
             )

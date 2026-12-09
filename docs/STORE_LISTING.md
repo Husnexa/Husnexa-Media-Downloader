@@ -16,17 +16,17 @@ After a store accepts the extension, add its assigned ID to `native_host_chromiu
 
 ## Name
 
-Husnexa
+Husnexa Media Downloader
 
 ## Short description
 
-Adds a download button to YouTube videos. Requires the free Husnexa desktop app for Windows.
+Adds a download button to YouTube videos. Requires the free Husnexa Media Downloader desktop app for Windows.
 
 ## Full description
 
-Adds a Download button to the YouTube player. Choose a quality or MP3 audio, and the video joins the queue in the Husnexa desktop app, so you can keep watching.
+Adds a Download button to the YouTube player. Choose a quality or MP3 audio, and the video joins the queue in the Husnexa Media Downloader desktop app, so you can keep watching.
 
-This extension doesn't download anything by itself. It needs the free Husnexa app for Windows, which runs on your PC.
+This extension doesn't download anything by itself. It needs the free Husnexa Media Downloader app for Windows, which runs on your PC.
 
 If a video needs sign-in, the extension can pass your YouTube cookies to the app on your PC for that one download. They aren't sent to the developer, and you can turn this off in the app.
 

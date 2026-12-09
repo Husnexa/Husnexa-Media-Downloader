@@ -43,7 +43,7 @@ class DownloadQueue:
         self._wake = threading.Condition()
         threading.Thread(target=self._worker, daemon=True).start()
 
-    def add(self, url, media_type="video", quality="best", title=None, options=None):
+    def add(self, url, media_type="video", quality="best", title=None, options=None, thumbnail=""):
         """Queues a job. A matching job that is still pending is returned instead of a duplicate."""
         url, media_type, quality = normalize_request(url, media_type, quality)
         with self._wake:
@@ -58,8 +58,13 @@ class DownloadQueue:
                 "media_type": media_type,
                 "quality": quality,
                 "title": title or "",
+                "thumbnail": thumbnail or "",
                 "status": "queued",
                 "error": "",
+                "percent": 0,
+                "speed": "",
+                "eta": "",
+                "size": "",
                 "options": options or {},
             }
             self._jobs.append(job)
@@ -142,6 +147,7 @@ class DownloadQueue:
             fields.update(status="failed", error=str(result["error"]))
         else:
             fields["status"] = "done"
+            fields.update(percent=100, speed="", eta="")
         if result.get("title"):
             fields["title"] = result["title"]
         with self._wake:

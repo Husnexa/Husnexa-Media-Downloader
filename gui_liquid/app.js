@@ -62,6 +62,19 @@ const clipStartInput = document.getElementById('clipStartInput');
 const clipEndInput = document.getElementById('clipEndInput');
 const embedSubsCheck = document.getElementById('embedSubsCheck');
 const embedMetaCheck = document.getElementById('embedMetaCheck');
+const containerSelect = document.getElementById('containerSelect');
+let videoTypeLabel = 'MP4';
+function applyVideoTypeLabels() {
+  videoTypeLabel = containerSelect && containerSelect.value === 'mkv' ? 'MKV' : 'MP4';
+  const tab = document.getElementById('typeVideoBtn');
+  if (tab) tab.textContent = 'Video (' + videoTypeLabel + ')';
+  const bulkBtn = document.getElementById('bulkTypeVideo');
+  if (bulkBtn) bulkBtn.textContent = videoTypeLabel + ' Video';
+  document.querySelectorAll('.quality-card .quality-sub').forEach((el) => {
+    el.textContent = el.textContent.replace(/(MP4|MKV)$/, videoTypeLabel);
+  });
+}
+const siteFoldersCheck = document.getElementById('siteFoldersCheck');
 
 const destPathText = document.getElementById('destPathText');
 const browseDestBtn = document.getElementById('browseDestBtn');
@@ -304,6 +317,9 @@ async function loadUserSettings() {
     if (embedSubsCheck && typeof s.embed_subtitles === 'boolean') {
       embedSubsCheck.checked = s.embed_subtitles;
     }
+    if (containerSelect) { containerSelect.value = s.video_container === 'mkv' ? 'mkv' : 'mp4'; applyVideoTypeLabels(); }
+    if (siteFoldersCheck) siteFoldersCheck.checked = s.site_folders === true;
+    mirrorOptionsToBulk();
     autoCookiesEnabled = s.auto_cookies !== false;
     updateCookieBrowserUI(s.cookie_browser);
   } catch (e) {
@@ -536,6 +552,7 @@ openDestBtn.addEventListener('click', async () => {
 // Format Type Selection (Video vs Audio)
 function selectMediaType(type) {
   selectedMediaType = type;
+  syncContainerEnabled();
   if (type === 'video') {
     typeVideoBtn.classList.add('active');
     typeAudioBtn.classList.remove('active');
@@ -556,9 +573,11 @@ typeAudioBtn.addEventListener('click', () => selectMediaType('audio'));
 // Audio Format Selection (MP3, M4A, WAV)
 function selectAudioFormat(format) {
   selectedAudioQuality = format;
-  audioMp3Btn.classList.toggle('selected', format === 'MP3');
-  if (audioM4aBtn) audioM4aBtn.classList.toggle('selected', format === 'M4A');
-  audioWavBtn.classList.toggle('selected', format === 'WAV');
+  [[audioMp3Btn, 'MP3'], [audioM4aBtn, 'M4A'], [audioWavBtn, 'WAV']].forEach(([btn, name]) => {
+    if (!btn) return;
+    btn.classList.toggle('selected', format === name);
+    btn.setAttribute('aria-pressed', format === name ? 'true' : 'false');
+  });
 }
 audioMp3Btn.addEventListener('click', () => selectAudioFormat('MP3'));
 if (audioM4aBtn) audioM4aBtn.addEventListener('click', () => selectAudioFormat('M4A'));
@@ -579,10 +598,26 @@ if (embedMetaCheck) {
     }
   });
 }
+if (containerSelect) {
+  containerSelect.addEventListener('change', async () => {
+    applyVideoTypeLabels();
+    if (window.pywebview && window.pywebview.api) {
+      await window.pywebview.api.save_settings({ video_container: containerSelect.value === 'mkv' ? 'mkv' : 'mp4' });
+    }
+  });
+}
+if (siteFoldersCheck) {
+  siteFoldersCheck.addEventListener('change', async () => {
+    if (window.pywebview && window.pywebview.api) {
+      await window.pywebview.api.save_settings({ site_folders: siteFoldersCheck.checked });
+    }
+  });
+}
 
 // Bulk Format Selector Buttons
 function setBulkFormat(type, quality) {
   selectedMediaType = type;
+  syncContainerEnabled();
   if (type === 'video') {
     if (bulkResCapWrapper) bulkResCapWrapper.style.display = 'flex';
     bulkTypeVideo.style.background = 'var(--accent-gradient)';
@@ -673,24 +708,32 @@ function displaySinglePreview(data) {
   const resolutions = data.resolutions || [];
   
   if (resolutions.length === 0) {
-    const card = document.createElement('div');
+    const card = document.createElement('button');
+    card.type = 'button';
     card.className = 'quality-card selected';
+    card.setAttribute('aria-pressed', 'true');
     card.innerHTML = `<div class="quality-label">Best Quality</div><div class="quality-sub">Original Source</div>`;
     resolutionsGrid.appendChild(card);
     selectedVideoQuality = 'best';
   } else {
     resolutions.forEach((res, idx) => {
-      const card = document.createElement('div');
+      const card = document.createElement('button');
+      card.type = 'button';
       card.className = `quality-card ${idx === 0 ? 'selected' : ''}`;
+      card.setAttribute('aria-pressed', idx === 0 ? 'true' : 'false');
       card.dataset.height = res.height;
-      const sizeInfo = res.filesize_str ? `${res.filesize_str} • MP4` : 'MP4 Video';
+      const sizeInfo = res.filesize_str ? `${res.filesize_str} • ${videoTypeLabel}` : `${videoTypeLabel} Video`;
       card.innerHTML = `
         <div class="quality-label">${escapeHtml(res.label)}</div>
         <div class="quality-sub">${escapeHtml(sizeInfo)}</div>
       `;
       card.addEventListener('click', () => {
-        document.querySelectorAll('.quality-card').forEach(c => c.classList.remove('selected'));
+        document.querySelectorAll('.quality-card').forEach((c) => {
+          c.classList.remove('selected');
+          c.setAttribute('aria-pressed', 'false');
+        });
         card.classList.add('selected');
+        card.setAttribute('aria-pressed', 'true');
         selectedVideoQuality = res.height;
       });
       resolutionsGrid.appendChild(card);
@@ -969,7 +1012,7 @@ startDownloadBtn.addEventListener('click', async () => {
             platform: currentSingleData.platform || "Online Video",
             url: url,
             file_path: lastDownloadedFilePath,
-            format: selectedMediaType === 'audio' ? selectedAudioQuality : `${selectedVideoQuality}p MP4`,
+            format: selectedMediaType === 'audio' ? selectedAudioQuality : `${selectedVideoQuality}p ${videoTypeLabel}`,
             duration: currentSingleData.duration || "--",
             thumbnail: currentSingleData.thumbnail || "",
             size: progressSize ? progressSize.textContent.split('/')[0].trim() : "",
@@ -1076,6 +1119,7 @@ const queueStatusLabels = {
   queued: 'Queued', downloading: 'Downloading...', done: 'Done ✓', failed: 'Failed ✗', cancelled: 'Cancelled ✗'
 };
 const seenQueueStatus = new Map();
+const queueRows = new Map();
 
 function resetPauseControls() {
   isPaused = false;
@@ -1114,15 +1158,47 @@ function renderQueue(jobs) {
   queuePanel.style.display = jobs.length ? 'block' : 'none';
   queueSummary.textContent = `Queue: ${jobs.length - finished} active, ${finished} finished`;
   queueClearBtn.style.display = finished ? 'inline-flex' : 'none';
-  queueList.innerHTML = '';
-  jobs.forEach((job) => {
+  // Rows are kept and only replaced when their own data changed, so a click on one
+  // row is never lost to a rebuild caused by another row's progress.
+  const seenIds = new Set();
+  jobs.forEach((job, index) => {
+    seenIds.add(job.id);
+    const signature = JSON.stringify([job.status, job.title, job.thumbnail, job.percent,
+      job.speed, job.eta, job.size, job.error, job.quality, job.media_type]);
+    const cached = queueRows.get(job.id);
+    if (cached && cached.signature === signature) {
+      placeQueueRow(cached.row, index);
+      return;
+    }
     const row = document.createElement('div');
-    row.className = 'bulk-item-row';
+    row.className = 'bulk-item-row queue-job';
     const title = job.title || job.url;
     const removable = job.status !== 'downloading';
+    const isAudio = job.media_type === 'audio';
+    const thumb = /^https?:\/\//i.test(job.thumbnail || '')
+      ? `<img class="queue-thumb" src="${escapeHtml(job.thumbnail)}" alt="">`
+      : `<div class="queue-thumb">${isAudio ? '🎵' : '🎬'}</div>`;
+    const quality = isAudio ? String(job.quality).toUpperCase()
+      : (job.quality === 'best' ? 'Best' : `${job.quality}p`);
+    let detail = `${isAudio ? 'Audio' : 'Video'} • ${quality}`;
+    if (job.status === 'downloading') {
+      const bits = [job.size, job.speed, job.eta ? `ETA ${job.eta}` : ''].filter(Boolean);
+      if (bits.length) detail = bits.join(' • ');
+    } else if (job.status === 'failed' && job.error) {
+      detail = job.error;
+    }
+    const percent = Math.max(0, Math.min(100, Number(job.percent) || 0));
+    const bar = job.status === 'downloading'
+      ? `<div class="queue-bar"><div class="queue-bar-fill" style="width:${percent}%"></div></div>` : '';
     row.innerHTML = `
-      <span class="bulk-item-title" title="${escapeHtml(job.error || title)}">${escapeHtml(title)}</span>
+      ${thumb}
+      <div class="queue-job-info">
+        <span class="bulk-item-title" title="${escapeHtml(job.error || title)}">${escapeHtml(title)}</span>
+        <span class="queue-job-detail" title="${escapeHtml(detail)}">${escapeHtml(detail)}</span>
+        ${bar}
+      </div>
       <div class="queue-job-actions">
+        ${job.status === 'downloading' ? `<span class="queue-percent">${percent.toFixed(0)}%</span>` : ''}
         <span class="bulk-item-status ${escapeHtml(job.status)}">${escapeHtml(queueStatusLabels[job.status] || job.status)}</span>
         ${removable ? '<button class="history-btn-mini delete" title="Remove from queue">✕</button>' : ''}
       </div>
@@ -1132,8 +1208,21 @@ function renderQueue(jobs) {
         window.pywebview.api.remove_queue_job(job.id);
       });
     }
-    queueList.appendChild(row);
+    if (cached) cached.row.replaceWith(row);
+    queueRows.set(job.id, { row, signature });
+    placeQueueRow(row, index);
   });
+  for (const [id, entry] of queueRows) {
+    if (!seenIds.has(id)) {
+      entry.row.remove();
+      queueRows.delete(id);
+    }
+  }
+}
+
+function placeQueueRow(row, index) {
+  const current = queueList.children[index];
+  if (current !== row) queueList.insertBefore(row, current || null);
 }
 
 function announceFinishedJobs(jobs) {
@@ -1192,14 +1281,15 @@ async function addSelectionToQueue() {
         clip_end: clipEndInput ? clipEndInput.value.trim() : '',
         embed_subtitles: embedSubsCheck ? embedSubsCheck.checked : false,
         embed_metadata: embedMetaCheck ? embedMetaCheck.checked : false
-      }
+      },
+      currentSingleData.thumbnail || ''
     );
     return;
   }
   const quality = selectedMediaType === 'video' ? (bulkResCapSelect ? bulkResCapSelect.value : 'best') : selectedAudioQuality;
   const items = currentBulkData && currentBulkData.items ? currentBulkData.items.filter(it => it._selected !== false) : [];
   for (const item of items) {
-    await api.enqueue_download(item.url, selectedMediaType, quality, item.title || '');
+    await api.enqueue_download(item.url, selectedMediaType, quality, item.title || '', {}, item.thumbnail || '');
   }
 }
 
@@ -1692,7 +1782,7 @@ if (restartAppBtn) {
   restartAppBtn.addEventListener('click', async () => {
     restartAppBtn.disabled = true;
     restartAppBtn.innerHTML = '<span>⏳</span> Restarting App...';
-    showToast("Restarting Husnexa...", "info", 3000);
+    showToast("Restarting Husnexa Media Downloader...", "info", 3000);
     try {
       await window.pywebview.api.restart_app();
     } catch (err) {
@@ -2013,8 +2103,25 @@ async function renderHistoryList() {
 if (historyBtn) historyBtn.addEventListener('click', openHistoryModal);
 if (closeHistoryModalBtn) closeHistoryModalBtn.addEventListener('click', closeHistoryModal);
 if (dismissHistoryBtn) dismissHistoryBtn.addEventListener('click', closeHistoryModal);
+let clearHistoryArmed = null;
 if (clearHistoryBtn) {
   clearHistoryBtn.addEventListener('click', async () => {
+    if (!clearHistoryArmed) {
+      // First click only asks. A second click within 4 seconds clears the list.
+      const original = clearHistoryBtn.textContent;
+      clearHistoryBtn.textContent = 'Click again to clear';
+      clearHistoryBtn.classList.add('confirming');
+      clearHistoryArmed = setTimeout(() => {
+        clearHistoryArmed = null;
+        clearHistoryBtn.textContent = original;
+        clearHistoryBtn.classList.remove('confirming');
+      }, 4000);
+      return;
+    }
+    clearTimeout(clearHistoryArmed);
+    clearHistoryArmed = null;
+    clearHistoryBtn.textContent = 'Clear All';
+    clearHistoryBtn.classList.remove('confirming');
     await window.pywebview.api.clear_history();
     await renderHistoryList();
     updateHistoryCount();
@@ -2027,4 +2134,97 @@ if (clearHistoryBtn) {
   const toTop = () => { try { window.scrollTo(0, 0); document.documentElement.scrollTop = 0; document.body.scrollTop = 0; } catch (e) {} };
   toTop();
   window.addEventListener('load', () => { toTop(); setTimeout(toTop, 150); setTimeout(toTop, 600); });
+})();
+
+// ===== Download options shared by the Single and Batch tabs =====
+// The same four options live on both tabs. They are one setting: changing either copy updates the other.
+const optionPairs = [
+  [embedSubsCheck, document.getElementById('embedSubsCheckBulk'), 'checked'],
+  [embedMetaCheck, document.getElementById('embedMetaCheckBulk'), 'checked'],
+  [containerSelect, document.getElementById('containerSelectBulk'), 'value'],
+  [siteFoldersCheck, document.getElementById('siteFoldersCheckBulk'), 'checked']
+];
+function mirrorOptionsToBulk() {
+  optionPairs.forEach(([single, bulk, prop]) => {
+    if (single && bulk) bulk[prop] = single[prop];
+  });
+}
+optionPairs.forEach(([single, bulk, prop]) => {
+  if (!single || !bulk) return;
+  single.addEventListener('change', () => { bulk[prop] = single[prop]; });
+  bulk.addEventListener('change', () => {
+    single[prop] = bulk[prop];
+    single.dispatchEvent(new Event('change'));
+  });
+});
+// "Video as" only matters for video downloads, so it is dimmed while Audio is chosen.
+function syncContainerEnabled() {
+  const isAudio = selectedMediaType === 'audio';
+  [containerSelect, document.getElementById('containerSelectBulk')].forEach((el) => {
+    if (!el) return;
+    el.disabled = isAudio;
+    el.title = isAudio ? 'Only used for video downloads' : '';
+  });
+}
+mirrorOptionsToBulk();
+syncContainerEnabled();
+
+// ===== Pop-up windows: dialog role, Escape to close, focus in and back out, Tab stays inside =====
+(function setupModalAccessibility() {
+  const overlays = Array.from(document.querySelectorAll('.glass-modal-overlay'));
+  const openers = new Map();
+  const tabbable = (root) => Array.from(root.querySelectorAll(
+    'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+  )).filter((el) => !el.disabled && el.offsetParent !== null);
+  overlays.forEach((overlay) => {
+    const card = overlay.querySelector('.glass-modal-card');
+    const title = overlay.querySelector('.modal-title');
+    if (card) {
+      card.setAttribute('role', 'dialog');
+      card.setAttribute('aria-modal', 'true');
+      if (title) {
+        if (!title.id) title.id = overlay.id + 'Title';
+        card.setAttribute('aria-labelledby', title.id);
+      }
+    }
+    overlay.setAttribute('aria-hidden', 'true');
+    new MutationObserver(() => {
+      const open = overlay.classList.contains('show');
+      overlay.setAttribute('aria-hidden', open ? 'false' : 'true');
+      if (open) {
+        openers.set(overlay, document.activeElement);
+        // Try again for a moment: the window can still be fading in on the first attempt.
+        let tries = 0;
+        const moveFocusIn = () => {
+          if (!overlay.classList.contains('show') || overlay.contains(document.activeElement)) return;
+          const first = overlay.querySelector('.modal-close-btn') || tabbable(card || overlay)[0];
+          if (first) first.focus();
+          if (!overlay.contains(document.activeElement) && ++tries < 12) setTimeout(moveFocusIn, 50);
+        };
+        setTimeout(moveFocusIn, 30);
+      } else {
+        const opener = openers.get(overlay);
+        openers.delete(overlay);
+        if (opener && opener.focus && document.contains(opener)) opener.focus();
+      }
+    }).observe(overlay, { attributes: true, attributeFilter: ['class'] });
+  });
+  document.addEventListener('keydown', (e) => {
+    const open = overlays.filter((o) => o.classList.contains('show')).pop();
+    if (!open) return;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      const closeBtn = open.querySelector('.modal-close-btn') || open.querySelector('button');
+      if (closeBtn) closeBtn.click();
+      return;
+    }
+    if (e.key === 'Tab') {
+      const items = tabbable(open);
+      if (!items.length) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    }
+  });
 })();

@@ -96,7 +96,7 @@ def handle_message(message, send=single_instance.send_request, launch=launch_app
         launch()
         return send_once_running(request, send, start_seconds) or {"error": "The app did not reply."}
     except OSError:
-        return {"error": "Couldn't start Husnexa."}
+        return {"error": "Couldn't start Husnexa Media Downloader."}
 
 
 def follow_job(job_id, inbox, output, send=single_instance.send_request, poll_seconds=POLL_SECONDS):

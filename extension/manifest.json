@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Husnexa",
+  "name": "Husnexa Media Downloader",
   "version": "1.0.0",
-  "description": "Adds a download button to YouTube videos. Requires the free Husnexa desktop app for Windows.",
+  "description": "Adds a download button to YouTube videos. Requires the free Husnexa Media Downloader desktop app for Windows.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAsgkmw95WgWc2qMuSJ75KiNDCU2xAN7cF7lZ0/0Cim7qpR5DRTzPlOCmsAzAqnUsEMzH4FRk4a6hy7nXtPBOTQc/GMtAmZ0EFu5e76PuGFEoqDmMNVTfZb6XpCNscSwFe9KbYxXu8I9S89GHInIl9LxKqk1alF0w9pek+IgxU9DuUmdcFgWflcsuAaoHoKgXHRsQFTmm19EN4wBaj/kgbDwdz455PZMznErgn1MwkFgvvGWKy+56Ji4RVrGz14ax6K4CUd5WnOfF6eVJOClsuWEWCLPfHj3YYyrk+bQPwqijKPt+YBRbTZ9+/7RNNzdTXHaZaorA6ZSbcb8ID7YJbKwIDAQAB",
   "permissions": ["nativeMessaging", "cookies"],
   "host_permissions": ["https://*.youtube.com/*"],

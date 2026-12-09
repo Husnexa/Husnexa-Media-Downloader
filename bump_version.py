@@ -81,12 +81,12 @@ VSVersionInfo(
           '040904B0',
           [
             StringStruct('CompanyName', 'Husnexa'),
-            StringStruct('FileDescription', 'Husnexa'),
+            StringStruct('FileDescription', 'Husnexa Media Downloader'),
             StringStruct('FileVersion', '{ver_str}'),
             StringStruct('InternalName', 'Husnexa'),
             StringStruct('LegalCopyright', 'Copyright (C) 2026 Husnexa'),
             StringStruct('OriginalFilename', 'Husnexa.exe'),
-            StringStruct('ProductName', 'Husnexa'),
+            StringStruct('ProductName', 'Husnexa Media Downloader'),
             StringStruct('ProductVersion', '{prod_ver_str}')
           ]
         )
@@ -123,7 +123,7 @@ def append_release_notes(new_ver_str, summary):
 
     header = ""
     if not os.path.isfile(RELEASE_NOTES_PATH):
-        header = "Husnexa - Release Notes & Build History\n" + ("=" * 55) + "\n\n"
+        header = "Husnexa Media Downloader - Release Notes & Build History\n" + ("=" * 55) + "\n\n"
 
     entry = f"[{today}] v{new_ver_str}: {note_text}\n"
 

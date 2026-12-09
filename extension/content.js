@@ -45,7 +45,7 @@
     if (seconds) {
       resetTimer = setTimeout(() => {
         mainButton.textContent = '⬇ Download';
-        mainButton.title = 'Download with Husnexa';
+        mainButton.title = 'Download with Husnexa Media Downloader';
       }, seconds * 1000);
     }
   }
@@ -79,7 +79,7 @@
     main.className = 'main';
     main.type = 'button';
     main.textContent = '⬇ Download';
-    main.title = 'Download with Husnexa';
+    main.title = 'Download with Husnexa Media Downloader';
     main.setAttribute('aria-haspopup', 'menu');
     const menu = document.createElement('div');
     menu.className = 'menu';

@@ -1,10 +1,10 @@
 ; Inno Setup 6 Script for Husnexa
 ; Husnexa
 
-#define MyAppName "Husnexa"
-#define MyAppVersion "1.2.1"
+#define MyAppName "Husnexa Media Downloader"
+#define MyAppVersion "1.2.7"
 #define MyAppPublisher "M.Husnan"
-#define MyAppURL "https://github.com/husnexa/husnexa"
+#define MyAppURL "https://github.com/Husnexa/Husnexa-Media-Downloader"
 #define MyAppExeName "Husnexa.exe"
 
 [Setup]
