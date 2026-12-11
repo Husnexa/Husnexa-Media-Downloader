@@ -81,6 +81,10 @@ To use the browser extension from source, run `python native_host_setup.py regis
 | App | `%LOCALAPPDATA%\Programs\Husnexa` | the cloned folder |
 | Downloads | the folder you pick in Settings | same |
 
+## Support
+
+Questions, problems or ideas: email **[support@husnexa.pk](mailto:support@husnexa.pk)** or [open an issue](https://github.com/Husnexa/Husnexa-Media-Downloader/issues).
+
 ## License
 
 Released under the MIT License.
