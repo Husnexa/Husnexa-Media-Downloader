@@ -8,6 +8,8 @@ playlists and bulk lists. The download engine updates itself in one click.
 
 <img src="husnexa_logo.png" width="160" alt="Husnexa Media Downloader logo">
 
+<img src="docs/screenshots/demo.gif" alt="Media Downloader demo" width="860">
+
 ## Download
 
 Get `Husnexa_Setup_v<version>.exe` from the [latest release](https://github.com/Husnexa/Husnexa-Media-Downloader/releases/latest) and run it. That's it. No Python needed.
