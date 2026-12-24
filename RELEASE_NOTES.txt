@@ -23,3 +23,4 @@ Husnexa Media Downloader - Release Notes & Build History
 [2026-12-09 16:46] v1.2.7: Choose MP4 or MKV for video, optional folder per site, 8K label, pop-ups close with Escape, Clear All asks first, options on the Batch tab, clearer small text
 [2026-12-24 10:00] v1.2.8: 4K downloads are true 4K, same-title files are never replaced, the queue survives a restart, safer engine updates, asks before using browser cookies
 [2026-12-24 10:35] v1.2.9: New flat light theme in the logo colours, downloads start at once after Analyze, paused downloads are described as paused when closing
+[2026-12-25 04:37] v1.3.0: Snapchat works again: Spotlight, profile and story links, saved without the Snapchat watermark when a clean copy exists

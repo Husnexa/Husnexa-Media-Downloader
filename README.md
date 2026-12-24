@@ -24,6 +24,7 @@ Coming from version 1.2.5 or older? Download and run the installer once; after t
 ## What it does
 
 - **Many sites** — video and audio from over a thousand sites.
+- **Snapchat** — Spotlight videos and public profile or story links, saved without the Snapchat watermark when Snapchat has a clean copy.
 - **Single or bulk** — one link, a whole playlist, or a pasted list of links.
 - **Download queue** — add more downloads while one is running; each row shows thumbnail, speed, size and time left. Unfinished downloads come back when you reopen the app.
 - **Video as MP4 or MKV** — you choose. The resolution you pick comes first; MP4 uses the most compatible streams available at that resolution (4K is often AV1 or VP9, which some older players cannot play).

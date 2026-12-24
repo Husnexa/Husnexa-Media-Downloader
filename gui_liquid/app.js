@@ -659,6 +659,14 @@ analyzeBtn.addEventListener('click', async () => {
     return;
   }
 
+  // A Snapchat profile holds many videos, so it opens as a list on the Batch tab
+  if (/^https?:\/\/([\w-]+\.)*snapchat\.com\/(@[^\/?#]+|add\/[^\/?#]+)\/?([?#].*)?$/i.test(url)) {
+    tabBulkBtn.click();
+    bulkTextarea.value = url;
+    analyzeBulkBtn.click();
+    return;
+  }
+
   clearFinishedDownload();
   analyzeBtn.disabled = true;
   analyzeBtn.innerHTML = '<span>⏳</span> Analyzing...';

@@ -11,6 +11,7 @@ from datetime import datetime
 from urllib.parse import urlparse, parse_qs
 import imageio_ffmpeg
 import yt_dlp
+import husnexa_extractors
 
 # Generic URL regex matching any web video / audio link
 URL_REGEX = re.compile(r'https?://[^\s<>"]+')
@@ -22,6 +23,7 @@ PLATFORM_HOSTS = (
     ('Facebook', ('facebook.com', 'fb.watch', 'fb.com')),
     ('Instagram', ('instagram.com',)),
     ('TikTok', ('tiktok.com',)),
+    ('Snapchat', ('snapchat.com',)),
     ('Reddit', ('reddit.com', 'redd.it')),
     ('Twitch', ('twitch.tv',)),
     ('SoundCloud', ('soundcloud.com',)),
@@ -217,7 +219,7 @@ def friendly_error(error, tried_cookies=False):
             if tried_cookies and kind in COOKIE_KINDS:
                 return f"{message.split('. ')[0].rstrip('.')}. {TRIED_COOKIES_HINT}"
             return message
-    text = re.sub(r'^ERROR:\s*', '', str(error).strip())
+    text = re.sub(r'^(ERROR:\s*)?(\[Snapchat\]\s*)?', '', str(error).strip())
     if not text:
         return "The download failed. Please try again."
     return text[:297] + '...' if len(text) > 300 else text
@@ -438,6 +440,9 @@ def append_to_history(title, platform, media_type, quality, file_path, url=None,
 
 def is_playlist_url(url):
     """Check if URL points to a playlist or contains a playlist parameter."""
+    # A Snapchat profile link holds all of that user's public story/highlight videos.
+    if husnexa_extractors.is_snapchat_profile(url):
+        return True
     parsed = urlparse(url)
     path = parsed.path.lower()
     if "/playlist" in path or "/sets/" in path:
@@ -485,7 +490,7 @@ def fetch_and_download(ydl, url, use_cache=True):
         except Exception as e:
             log_error(f"Saved page details no longer work, reading the page again: {e}")
             forget_info(url)
-    return ydl.extract_info(url, download=True)
+    return husnexa_extractors.extract(ydl, url, download=True)
 
 def extract_video_info(url, cookie_browser=None):
     """
@@ -506,8 +511,8 @@ def extract_video_info(url, cookie_browser=None):
     ydl_opts.update(get_js_runtime_opts())
     ydl_opts.update(get_single_item_opts(url))
 
-    with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-        info = ydl.extract_info(url, download=False)
+    with husnexa_extractors.register(yt_dlp.YoutubeDL(ydl_opts)) as ydl:
+        info = husnexa_extractors.extract(ydl, url, download=False)
         
         if 'entries' in info:
             entries = list(info.get('entries', []))
@@ -643,8 +648,8 @@ def extract_bulk_or_playlist_info(raw_text, cookie_browser=None):
         ydl_opts.update(get_impersonate_args())
         ydl_opts.update(cookie_opts)
 
-        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-            info = ydl.extract_info(url, download=False)
+        with husnexa_extractors.register(yt_dlp.YoutubeDL(ydl_opts)) as ydl:
+            info = husnexa_extractors.extract(ydl, url, download=False)
             raw_entries = list(info.get('entries', []))
             if not raw_entries:
                 raise ValueError("Playlist / Set is empty or unavailable.")
@@ -843,7 +848,7 @@ def download_media(url, media_type, quality_option, output_path, progress_hook=N
     _make_hidden_folder(staging)
     try:
         # Single-pass extract_info with download=True completely eliminates duplicate network requests
-        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+        with husnexa_extractors.register(yt_dlp.YoutubeDL(ydl_opts)) as ydl:
             info = fetch_and_download(ydl, url, use_cache=not cookie_file)
             if info and 'entries' in info:
                 entries = [e for e in (info.get('entries') or []) if e]

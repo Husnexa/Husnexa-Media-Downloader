@@ -2,7 +2,7 @@
 ; Husnexa
 
 #define MyAppName "Husnexa Media Downloader"
-#define MyAppVersion "1.2.9"
+#define MyAppVersion "1.3.0"
 #define MyAppPublisher "M.Husnan"
 #define MyAppURL "https://github.com/Husnexa/Husnexa-Media-Downloader"
 #define MyAppExeName "Husnexa.exe"
