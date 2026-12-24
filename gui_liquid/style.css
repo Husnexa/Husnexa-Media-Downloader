@@ -1,32 +1,32 @@
 :root {
   --font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  
-  /* Dark Liquid Glass (Default) */
-  --bg-base: #070a12;
-  --glass-bg: rgba(255, 255, 255, 0.05);
-  --glass-bg-hover: rgba(255, 255, 255, 0.09);
-  --glass-card-bg: rgba(15, 21, 35, 0.62);
-  --glass-border: rgba(255, 255, 255, 0.15);
-  --glass-border-focus: rgba(59, 130, 246, 0.6);
-  --glass-inner-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.24);
-  --glass-drop-shadow: 0 20px 50px -12px rgba(0, 0, 0, 0.6), 0 0 25px rgba(59, 130, 246, 0.15);
-  --specular-glare: rgba(255, 255, 255, 0.16);
-  
-  --text-main: #f8fafc;
-  --text-secondary: #94a3b8;
-  --text-muted: #8d9db6;
-  
-  --accent-cyan: #06b6d4;
-  --accent-blue: #2f6bff;
+
+  /* Dark theme: the light theme's flat look on logo navy (not black) */
+  --bg-base: #16243b;
+  --glass-bg: #2a3d5e;
+  --glass-bg-hover: #344a70;
+  --glass-card-bg: #20314e;
+  --glass-border: #3b5480;
+  --glass-border-focus: #38bdf8;
+  --glass-inner-shadow: none;
+  --glass-drop-shadow: none;
+  --specular-glare: transparent;
+
+  --text-main: #f1f6fd;
+  --text-secondary: #bdd0ea;
+  --text-muted: #b0c4e0;
+
+  --accent-cyan: #38bdf8;
+  --accent-blue: #2b8be6;
   --accent-sky: #38bdf8;
-  --accent-gradient: linear-gradient(135deg, #38bdf8 0%, #2563eb 100%);
-  --accent-gradient-hover: linear-gradient(135deg, #7dd3fc 0%, #3b82f6 100%);
-  
-  --badge-bg: rgba(59, 130, 246, 0.15);
-  --badge-border: rgba(59, 130, 246, 0.35);
-  --badge-text: #bfdbfe;
-  
-  --input-bg: rgba(11, 16, 28, 0.65);
+  --accent-gradient: linear-gradient(135deg, #0891d1 0%, #1765d0 100%);
+  --accent-gradient-hover: linear-gradient(135deg, #0ea5e9 0%, #1d6ff2 100%);
+
+  --badge-bg: rgba(56, 189, 248, 0.18);
+  --badge-border: #38bdf8;
+  --badge-text: #e0f2fe;
+
+  --input-bg: #1a2a45;
   --orb-1: #3b82f6;
   --orb-2: #2f6bff;
   --orb-3: #38bdf8;
@@ -34,30 +34,39 @@
 }
 
 [data-theme="light"] {
-  --bg-base: #e6edf8;
-  --glass-bg: rgba(255, 255, 255, 0.68);
-  --glass-bg-hover: rgba(255, 255, 255, 0.85);
-  --glass-card-bg: rgba(255, 255, 255, 0.62);
-  --glass-border: rgba(255, 255, 255, 0.85);
-  --glass-border-focus: rgba(59, 130, 246, 0.7);
-  --glass-inner-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.98);
-  --glass-drop-shadow: 0 20px 50px -12px rgba(100, 116, 139, 0.28), 0 0 25px rgba(59, 130, 246, 0.12);
-  --specular-glare: rgba(255, 255, 255, 0.55);
-  
-  --text-main: #0f172a;
-  --text-secondary: #475569;
-  --text-muted: #4f5f76;
-  
-  --badge-bg: rgba(59, 130, 246, 0.12);
-  --badge-border: rgba(59, 130, 246, 0.3);
-  --badge-text: #1d4ed8;
-  
-  --input-bg: rgba(255, 255, 255, 0.8);
-  --orb-1: #93c5fd;
-  --orb-2: #bfdbfe;
-  --orb-3: #bae6fd;
-  --orb-4: #67e8f9;
+  --bg-base: #cdd9e8;
+  --glass-bg: #f6f9fc;
+  --glass-bg-hover: #ffffff;
+  --glass-card-bg: #e9eff7;
+  --glass-border: #b4c4da;
+  --glass-border-focus: #1259c3;
+  --glass-inner-shadow: none;
+  --glass-drop-shadow: none;
+  --specular-glare: transparent;
+
+  --text-main: #0b1f3a;
+  --text-secondary: #3f5577;
+  --text-muted: #3f5577;
+
+  --accent-cyan: #1259c3;
+  --accent-blue: #1259c3;
+  --accent-sky: #1259c3;
+  --accent-gradient: linear-gradient(135deg, #0891d1 0%, #1259c3 100%);
+  --accent-gradient-hover: linear-gradient(135deg, #0ea5e9 0%, #1d6ff2 100%);
+
+  --badge-bg: rgba(18, 89, 195, 0.13);
+  --badge-border: #1259c3;
+  --badge-text: #0b1f3a;
+
+  --input-bg: #f6f9fc;
 }
+
+/* Both themes are flat: no moving colour blobs, glare or glow */
+.liquid-orb,
+.glass-panel::before { display: none; }
+* { box-shadow: none !important; text-shadow: none !important; }
+[data-theme="light"] input[type="checkbox"] { accent-color: #1259c3; }
+[data-theme="light"] .brand-author { color: #1259c3; }
 
 * {
   box-sizing: border-box;
@@ -2200,3 +2209,17 @@ a:focus-visible,
   opacity: 0.5;
   cursor: not-allowed;
 }
+
+/* Readable labels on the light theme */
+[data-theme="light"] .history-chip { color: #0b3f8f; }
+[data-theme="light"] .history-chip.missing { color: #b91c1c; }
+[data-theme="light"] .bulk-item-status.downloading { color: #075985; }
+[data-theme="light"] .bulk-item-status.cancelled,
+[data-theme="light"] .status-badge.error,
+[data-theme="light"] .history-btn-mini.delete,
+[data-theme="light"] .control-btn.cancel,
+[data-theme="light"] #cancelDownloadBtn { color: #b91c1c; }
+[data-theme="light"] .status-badge.available { color: #075985; }
+[data-theme="light"] .history-badge { color: #ffffff; }
+[data-theme="light"] .glass-modal-overlay { background: rgba(40, 62, 94, 0.35); }
+input[type="checkbox"] { accent-color: var(--accent-blue); }

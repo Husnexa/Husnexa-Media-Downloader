@@ -6,7 +6,7 @@
 [![MIT License](https://img.shields.io/badge/license-MIT-blue?style=for-the-badge)](LICENSE)
 
 A Windows desktop app for downloading video and audio from many sites, with a
-liquid-glass interface. Paste a link, pick a quality, and download. It also handles
+clean light interface. Paste a link, pick a quality, and download. It also handles
 playlists and bulk lists. The download engine updates itself in one click.
 
 <img src="husnexa_logo.png" width="160" alt="Husnexa Media Downloader logo">
@@ -37,11 +37,11 @@ Coming from version 1.2.5 or older? Download and run the installer once; after t
 - **Control** — pause, resume and cancel any download.
 - **Login-only videos** — after you allow it once, retries with your browser sign-in; or import a `cookies.txt` file.
 - **Updates** — one click for the download engine (applied at the next start), and the app tells you when a new version is out.
-- **Light and dark mode** — glass look, animated background, wave progress bar. Pop-ups close with Escape and the whole app works from the keyboard.
+- **Light and dark mode** — a flat light theme by default, with a dark one behind the moon button. Pop-ups close with Escape and the whole app works from the keyboard.
 
 ## YouTube download button
 
-1. In the app, open **Anti-Bot** and click **Open folder** under **YouTube download button**.
+1. In the app, click **Sign-in** at the top, then click **Open folder** under **YouTube download button**.
 2. In your browser, open the extensions page (`edge://extensions` or `chrome://extensions`).
 3. Turn on **Developer mode**, choose **Load unpacked**, and select the folder from step 1.
 4. Hover over a YouTube video and click **Download**.
@@ -53,9 +53,9 @@ See the [privacy policy](docs/PRIVACY.md) for how the extension handles your dat
 
 | | |
 |---|---|
-| ![Single download, dark](docs/screenshots/single-dark.png)<br>**Single download** | ![Single download, light](docs/screenshots/single-light.png)<br>**Light mode** |
-| ![Batch queue](docs/screenshots/batch-dark.png)<br>**Batch queue** | ![Running queue](docs/screenshots/queue-dark.png)<br>**Download queue** |
-| ![Home](docs/screenshots/home-dark.png)<br>**Home** | ![History](docs/screenshots/history-dark.png)<br>**History** |
+| ![Single download](docs/screenshots/single.png)<br>**Single download** | ![Dark mode](docs/screenshots/dark-mode.png)<br>**Dark mode** |
+| ![Batch queue](docs/screenshots/batch.png)<br>**Batch queue** | ![Running queue](docs/screenshots/queue.png)<br>**Download queue** |
+| ![Home](docs/screenshots/home.png)<br>**Home** | ![History](docs/screenshots/history.png)<br>**History** |
 
 <sub>Screenshots use sample titles and made-up thumbnails.</sub>
 ## Quick start

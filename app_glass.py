@@ -176,6 +176,9 @@ class _UiPusher:
                     pass
 
 
+THEME_VERSION = 2
+
+
 class DownloaderApi:
     # Prevent pywebview from recursively serializing non-method attributes
     _serializable = True
@@ -216,19 +219,26 @@ class DownloaderApi:
 
     def _on_closing(self):
         """Asks before closing would stop a download. Returning False keeps the window open."""
-        if self._download_gate.locked() and not _ask_yes_no(
-                "A download is running and closing the app stops it.\n\n"
-                "Downloads in the queue start again the next time you open the app. Close anyway?"):
+        if self._download_gate.locked() and not _ask_yes_no(self._close_question()):
             return False
         self._shutdown()
         return True
+
+    def _close_question(self):
+        """Says what closing would do to the download that is running or paused."""
+        queued = any(job["status"] == "downloading" for job in self._queue.snapshot())
+        state = ("A download is running and closing the app stops it." if self._pause_event.is_set()
+                 else "Your download is paused and not finished yet.")
+        after = ("It starts again from the beginning the next time you open the app." if queued
+                 else "It is not saved, so you would have to start it again.")
+        return f"{state}\n\n{after} Close anyway?"
 
     def get_settings(self):
         """Retrieves user settings from %LOCALAPPDATA%\\Husnexa\\settings.json."""
         sfile = os.path.join(updater.get_local_appdata_dir(), "settings.json")
         defaults = {
             "download_dir": self.get_default_download_dir(),
-            "theme": "dark",
+            "theme": "light",
             "turbo_enabled": True,
             "cookie_browser": "none",
             "auto_cookies": True,
@@ -245,6 +255,8 @@ class DownloaderApi:
                 data = json.load(f)
             if isinstance(data, dict):
                 defaults.update(data)
+                if data.get("theme_version") != THEME_VERSION:
+                    defaults["theme"] = "light"  # show the new light theme once; the toggle still works
             return defaults
         except Exception:
             return defaults
@@ -260,6 +272,7 @@ class DownloaderApi:
                 current.update(settings_dict)
             current["video_container"] = "mkv" if str(current.get("video_container")).lower() == "mkv" else "mp4"
             current["site_folders"] = bool(current.get("site_folders"))
+            current["theme_version"] = THEME_VERSION
             with open(sfile, "w", encoding="utf-8") as f:
                 json.dump(current, f, indent=2)
             return {"success": True, "settings": current}

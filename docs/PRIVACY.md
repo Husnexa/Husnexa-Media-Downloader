@@ -28,7 +28,7 @@ The app connects to the sites you download from. It also contacts GitHub and PyP
 
 ## Your controls
 
-- Turn off **Automatic sign-in retry** in the app's Anti-Bot window to stop automatic cookie use. Choosing **Disabled** there turns cookies off completely.
+- Turn off **Automatic sign-in retry** in the app's **Sign-in** window to stop automatic cookie use. Choosing **Disabled** there turns cookies off completely.
 - Remove the extension from your browser at any time.
 - Delete `%LOCALAPPDATA%\Husnexa\MediaDownloader` to remove your settings, history, saved queue, log and any imported cookies.
 

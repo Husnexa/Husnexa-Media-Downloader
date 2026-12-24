@@ -1,6 +1,7 @@
 import os
 import sys
 import re
+import copy
 import json
 import time
 import shutil
@@ -450,6 +451,42 @@ def short_side(fmt):
     width, height = fmt.get('width'), fmt.get('height')
     return min(width, height) if width and height else height
 
+# What Analyze read is kept for a while, so Download does not have to read the page again.
+# Reading a YouTube page takes 5 seconds on a good connection and close to a minute on a bad one.
+INFO_CACHE_SECONDS = 3600  # video links expire after a few hours
+INFO_CACHE_SIZE = 50
+_info_cache = {}
+
+def remember_info(url, info):
+    for key in {url, info.get('webpage_url') or url}:
+        _info_cache.pop(key, None)
+        _info_cache[key] = (time.time(), info)
+    while len(_info_cache) > INFO_CACHE_SIZE:
+        del _info_cache[next(iter(_info_cache))]
+
+def recall_info(url):
+    saved = _info_cache.get(url)
+    if saved and time.time() - saved[0] < INFO_CACHE_SECONDS:
+        return copy.deepcopy(saved[1])
+    _info_cache.pop(url, None)
+    return None
+
+def forget_info(url):
+    _info_cache.pop(url, None)
+
+def fetch_and_download(ydl, url, use_cache=True):
+    """Downloads from what Analyze already read; reads the page again only if that no longer works."""
+    cached = recall_info(url) if use_cache else None
+    if cached:
+        try:
+            return ydl.process_ie_result(cached, download=True)
+        except yt_dlp.utils.DownloadCancelled:
+            raise
+        except Exception as e:
+            log_error(f"Saved page details no longer work, reading the page again: {e}")
+            forget_info(url)
+    return ydl.extract_info(url, download=True)
+
 def extract_video_info(url, cookie_browser=None):
     """
     Extracts video details and sorted list of available resolutions
@@ -477,6 +514,8 @@ def extract_video_info(url, cookie_browser=None):
             if not entries:
                 raise ValueError("No video entries found in the provided URL.")
             info = entries[0]
+        else:
+            remember_info(url, ydl.sanitize_info(info, True))
 
         formats = info.get('formats', [])
         resolution_map = {}
@@ -805,7 +844,7 @@ def download_media(url, media_type, quality_option, output_path, progress_hook=N
     try:
         # Single-pass extract_info with download=True completely eliminates duplicate network requests
         with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-            info = ydl.extract_info(url, download=True)
+            info = fetch_and_download(ydl, url, use_cache=not cookie_file)
             if info and 'entries' in info:
                 entries = [e for e in (info.get('entries') or []) if e]
                 info = entries[0] if entries else info
