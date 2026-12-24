@@ -8,10 +8,12 @@ import zipfile
 import io
 import subprocess
 import hashlib
+import html
+import xml.etree.ElementTree as ElementTree
 from concurrent.futures import ThreadPoolExecutor
 import requests
 
-APP_VERSION = "1.3.0"
+APP_VERSION = "1.3.1"
 # App self-update checks the latest GitHub release of this "owner/repo". Empty turns it off.
 GITHUB_REPO = "Husnexa/Husnexa-Media-Downloader"
 PYPI_URL = "https://pypi.org/pypi/yt-dlp/json"
@@ -271,6 +273,39 @@ def check_ytdlp_update(timeout=DEFAULT_CHECK_TIMEOUT):
         }
 
 
+def _release_from_web(timeout):
+    """
+    The latest release read from GitHub's ordinary web pages. GitHub's API allows 60
+    requests an hour for each internet address, which people behind a shared address
+    can use up; these pages have no such limit.
+    """
+    base = f"https://github.com/{GITHUB_REPO}/releases"
+    headers = {"User-Agent": f"Husnexa/{APP_VERSION}"}
+    latest = requests.head(f"{base}/latest", timeout=timeout, headers=headers, allow_redirects=False)
+    location = latest.headers.get("Location", "")
+    if "/tag/" not in location:
+        return None
+    tag = location.rsplit("/tag/", 1)[1]
+    feed = requests.get(f"{base}.atom", timeout=timeout, headers=headers)
+    feed.raise_for_status()
+    atom = "{http://www.w3.org/2005/Atom}"
+    for entry in ElementTree.fromstring(feed.content).findall(atom + "entry"):
+        link = entry.find(atom + "link")
+        if link is None or not link.get("href", "").endswith(f"/tag/{tag}"):
+            continue
+        # The notes arrive as HTML; the checksum is read from their plain text.
+        body = html.unescape(re.sub(r"<[^>]+>", "", entry.findtext(atom + "content", "")))
+        name = f"Husnexa_Setup_{tag}.exe"
+        return {
+            "tag_name": tag,
+            "name": entry.findtext(atom + "title", tag),
+            "body": body,
+            "html_url": link.get("href"),
+            "assets": [{"name": name, "browser_download_url": f"{base}/download/{tag}/{name}"}],
+        }
+    return None
+
+
 def check_app_update(timeout=DEFAULT_CHECK_TIMEOUT):
     """
     Calls the GitHub Releases API to check for new app versions.
@@ -301,7 +336,10 @@ def check_app_update(timeout=DEFAULT_CHECK_TIMEOUT):
                 "message": "You're up to date.",
                 "error": None,
             }
-        if resp.status_code == 403:
+        if resp.status_code in (403, 429):
+            release = _release_from_web(req_timeout)
+            if release:
+                return _process_release_data(release)
             return {
                 "update_available": False,
                 "current": APP_VERSION,
