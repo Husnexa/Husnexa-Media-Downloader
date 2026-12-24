@@ -472,6 +472,30 @@
   </div>
 
   <!-- Recent Downloads History Modal -->
+  <div id="consentModalOverlay" class="glass-modal-overlay">
+    <div class="glass-panel glass-modal-card cookies-modal-card">
+      <div class="modal-header">
+        <div class="modal-title-row">
+          <div class="brand-icon" style="width: 36px; height: 36px; font-size: 18px;">🍪</div>
+          <div>
+            <div class="modal-title">Use browser sign-ins?</div>
+            <div class="modal-subtitle">Asked once. You can change it later in Sign-in.</div>
+          </div>
+        </div>
+        <button class="glass-btn-icon-mini modal-close-btn" id="closeConsentModalBtn" title="Ask me later">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="update-card-item">
+          <div class="update-item-desc">Some sites only allow a download when you are signed in. May the app then read that site's cookies from the browsers on this PC, or from your cookies.txt, and try again? They stay on your PC.</div>
+        </div>
+      </div>
+      <div class="modal-footer" style="justify-content: flex-end; gap: 8px;">
+        <button class="history-btn-mini" id="consentNoBtn">No, don't use them</button>
+        <button class="history-btn-mini primary" id="consentYesBtn">Yes, allow</button>
+      </div>
+    </div>
+  </div>
+
   <div id="historyModalOverlay" class="glass-modal-overlay">
     <div class="glass-panel glass-modal-card history-modal-card" data-tilt="true">
       <div class="modal-header">

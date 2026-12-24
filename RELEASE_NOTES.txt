@@ -21,3 +21,4 @@ Husnexa Media Downloader - Release Notes & Build History
 [2026-11-28 04:01] v1.2.5: New download-arrow app icon
 [2026-12-06 05:20] v1.2.6: UI fixes: keyboard-selectable quality options, visible Start button, reduced motion, in-place queue updates, new blue palette
 [2026-12-09 16:46] v1.2.7: Choose MP4 or MKV for video, optional folder per site, 8K label, pop-ups close with Escape, Clear All asks first, options on the Batch tab, clearer small text
+[2026-12-24 10:00] v1.2.8: 4K downloads are true 4K, same-title files are never replaced, the queue survives a restart, safer engine updates, asks before using browser cookies

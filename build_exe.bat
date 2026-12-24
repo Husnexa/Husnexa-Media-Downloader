@@ -8,8 +8,8 @@ echo Husnexa - Build & Release Automation
 echo ========================================================
 echo.
 
-:: Prompt for version bump (P=Patch, m=Minor, M=Major, N=None) with 5-second timeout defaulting to Patch
-choice /C PmMjN /CS /T 5 /D P /M "Version bump? [P]atch / [m]inor / [M]ajor / [N]one"
+:: Prompt for version bump (P=Patch, m=Minor, M=Major, N=None). Doing nothing for 10 seconds keeps the version.
+choice /C PmMjN /CS /T 10 /D N /M "Version bump? [P]atch / [m]inor / [M]ajor / [N]one"
 if errorlevel 5 (
     set "BUMP_TYPE=none"
 ) else if errorlevel 4 (

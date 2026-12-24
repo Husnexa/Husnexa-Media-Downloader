@@ -4,6 +4,8 @@ import re
 import json
 import time
 import shutil
+import hashlib
+import ctypes
 from datetime import datetime
 from urllib.parse import urlparse, parse_qs
 import imageio_ffmpeg
@@ -119,8 +121,6 @@ def get_cookie_file():
         candidates.append(os.path.join(updater.get_local_appdata_dir(), 'cookies.txt'))
     except Exception:
         pass
-    base = os.environ.get('LOCALAPPDATA', os.path.expanduser('~\\AppData\\Local'))
-    candidates.append(os.path.join(base, 'Husnexa', 'cookies.txt'))
     if getattr(sys, 'frozen', False):
         exe_dir = os.path.dirname(sys.executable)
         candidates.append(os.path.join(exe_dir, 'cookies.txt'))
@@ -348,6 +348,28 @@ def parse_time_to_seconds(t_str):
         return None
     return None
 
+CLIP_TIME_MESSAGE = "Clip times must look like 90, 1:30 or 1:02:30, and the end must be after the start."
+
+def parse_clip_range(clip_start, clip_end):
+    """Returns (start, end) seconds, or None when no clip was asked for. Raises ValueError on bad input."""
+    values = []
+    for raw in (clip_start, clip_end):
+        if not str(raw or '').strip():
+            values.append(None)
+            continue
+        seconds = parse_time_to_seconds(raw)
+        if seconds is None or seconds < 0:
+            raise ValueError(CLIP_TIME_MESSAGE)
+        values.append(seconds)
+    start, end = values
+    if start is None and end is None:
+        return None
+    start = start or 0
+    end = float('inf') if end is None else end
+    if end <= start:
+        raise ValueError(CLIP_TIME_MESSAGE)
+    return start, end
+
 def log_error(message):
     """Appends a diagnostic line to app.log in the app data folder (never raises)."""
     try:
@@ -404,7 +426,7 @@ def append_to_history(title, platform, media_type, quality, file_path, url=None,
             "duration": duration or "--",
             "thumbnail": "",
             "size": fsize or "",
-            "timestamp": datetime.now().strftime("%I:%M %p")
+            "timestamp": datetime.now().strftime("%d %b, %I:%M %p")
         }
         # Deduplicate existing records by file_path
         history = [h for h in history if h.get("file_path") != file_path]
@@ -422,6 +444,11 @@ def is_playlist_url(url):
     # A watch?v=... link with a list param is a single video; only bare list links are playlists.
     query = parse_qs(parsed.query)
     return "list" in query and "v" not in query
+
+def short_side(fmt):
+    """The number people call the quality: 1080 for both 1920x1080 and a vertical 1080x1920."""
+    width, height = fmt.get('width'), fmt.get('height')
+    return min(width, height) if width and height else height
 
 def extract_video_info(url, cookie_browser=None):
     """
@@ -464,7 +491,7 @@ def extract_video_info(url, cookie_browser=None):
                     best_audio_size = asize
 
         for f in formats:
-            height = f.get('height')
+            height = short_side(f)
             vcodec = f.get('vcodec', 'none')
             # Ensure it has video
             if height and vcodec != 'none':
@@ -508,7 +535,7 @@ def extract_video_info(url, cookie_browser=None):
         
         # Fallback if formats list lacked individual heights but main info has height
         if not resolution_map and info.get('height'):
-            h = info['height']
+            h = short_side(info)
             fsize = info.get('filesize') or info.get('filesize_approx')
             if not fsize and info.get('url'):
                 try:
@@ -635,6 +662,17 @@ def extract_bulk_or_playlist_info(raw_text, cookie_browser=None):
         'items': items
     }
 
+def video_format_opts(quality_option, video_container):
+    """
+    Picks the resolution first and the file type second, so asking for 4K gives 4K even when
+    the site has no 4K MP4 stream. At the same resolution MP4 mode still prefers MP4 streams.
+    """
+    quality = str(quality_option)
+    sort = [f'res:{int(quality)}' if quality.isdigit() else 'res', 'fps']
+    if video_container == 'mp4':
+        sort.append('ext:mp4:m4a')
+    return {'format': 'bv*+ba/b', 'format_sort': sort, 'merge_output_format': video_container}
+
 def download_media(url, media_type, quality_option, output_path, progress_hook=None,
                    turbo_threads=8, cancel_event=None, pause_event=None,
                    clip_start=None, clip_end=None, embed_subtitles=False,
@@ -657,10 +695,19 @@ def download_media(url, media_type, quality_option, output_path, progress_hook=N
     """
     ffmpeg_exe = get_ffmpeg_path()
     video_container = 'mkv' if str(video_container).lower() == 'mkv' else 'mp4'
+    clip_range = parse_clip_range(clip_start, clip_end)
+
+    # Each download is built in its own working folder and moved out when finished, so it can
+    # never be mistaken for (or overwrite) an earlier file with the same title. The folder name
+    # depends only on the request, so a retry resumes the partial files.
+    request_key = json.dumps([url, media_type, str(quality_option), video_container, clip_range,
+                              bool(embed_subtitles), bool(embed_metadata)])
+    staging = os.path.join(output_path, '.hx-' + hashlib.sha1(request_key.encode('utf-8')).hexdigest()[:10])
+    template_root = staging.replace('%', '%%')
     if site_folders:
-        outtmpl = os.path.join(output_path, '%(extractor_key|Other)s', '%(title).150B.%(ext)s')
+        outtmpl = os.path.join(template_root, '%(extractor_key|Other)s', '%(title).150B.%(ext)s')
     else:
-        outtmpl = os.path.join(output_path, '%(title).150B.%(ext)s')
+        outtmpl = os.path.join(template_root, '%(title).150B.%(ext)s')
     
     ydl_opts = {
         'outtmpl': outtmpl,
@@ -686,12 +733,8 @@ def download_media(url, media_type, quality_option, output_path, progress_hook=N
         })
 
     # Optional clip trimmer
-    start_sec = parse_time_to_seconds(clip_start) if clip_start else None
-    end_sec = parse_time_to_seconds(clip_end) if clip_end else None
-    if start_sec is not None or end_sec is not None:
-        s_val = start_sec if start_sec is not None else 0
-        e_val = end_sec if end_sec is not None else float('inf')
-        ydl_opts['download_ranges'] = yt_dlp.utils.download_range_func(None, [(s_val, e_val)])
+    if clip_range:
+        ydl_opts['download_ranges'] = yt_dlp.utils.download_range_func(None, [clip_range])
         ydl_opts['force_keyframes_at_cuts'] = True
 
     # Subtitles (Closed Captions)
@@ -705,20 +748,17 @@ def download_media(url, media_type, quality_option, output_path, progress_hook=N
 
     # Embed Metadata & Thumbnail
     if embed_metadata:
-        ydl_opts.setdefault('postprocessors', []).extend([
-            {'key': 'FFmpegMetadata', 'add_chapters': True, 'add_infojson': 'if_exists'},
-            {'key': 'EmbedThumbnail', 'already_have_thumbnail': False},
-        ])
-        ydl_opts['writethumbnail'] = True
+        ydl_opts.setdefault('postprocessors', []).append(
+            {'key': 'FFmpegMetadata', 'add_chapters': True, 'add_infojson': 'if_exists'})
+        # WAV files cannot hold cover art; asking for it made the whole download fail.
+        if not (media_type == 'audio' and str(quality_option).upper() == 'WAV'):
+            ydl_opts['postprocessors'].append({'key': 'EmbedThumbnail', 'already_have_thumbnail': False})
+            ydl_opts['writethumbnail'] = True
 
     downloaded_files = []
     postprocessed_files = []
-    partial_files = set()   # every file name seen while downloading, for cleanup on cancel
 
     def internal_hook(d):
-        for key in ('filename', 'tmpfilename'):
-            if d.get(key):
-                partial_files.add(d[key])
         if d.get('status') == 'finished':
             fn = d.get('filename')
             if fn and fn not in downloaded_files:
@@ -757,31 +797,11 @@ def download_media(url, media_type, quality_option, output_path, progress_hook=N
         # Audio extraction must run before metadata/thumbnail embedding.
         ydl_opts['postprocessors'] = [audio_pp] + ydl_opts.get('postprocessors', [])
     else:
-        if video_container == 'mkv':
-            # MKV takes any codec, so pick the best streams without an extension limit.
-            if quality_option == "best" or not str(quality_option).isdigit():
-                fmt = 'bestvideo+bestaudio/best'
-            else:
-                height = int(quality_option)
-                fmt = f'bestvideo[height<={height}]+bestaudio/best[height<={height}]/best'
-            ydl_opts.update({'format': fmt, 'merge_output_format': 'mkv'})
-        # Video MP4 (Universal format selector)
-        elif quality_option == "best" or not str(quality_option).isdigit():
-            ydl_opts.update({
-                'format': 'bestvideo[ext=mp4]+bestaudio[ext=m4a]/bestvideo+bestaudio/best[ext=mp4]/best',
-                'merge_output_format': 'mp4',
-            })
-        else:
-            height = int(quality_option)
-            ydl_opts.update({
-                'format': f'bestvideo[height<={height}][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<={height}]+bestaudio/best[height<={height}]/best',
-                'merge_output_format': 'mp4',
-            })
+        ydl_opts.update(video_format_opts(quality_option, video_container))
 
-    audio_ext = 'wav' if q_upper == 'WAV' else ('m4a' if q_upper == 'M4A' else 'mp3')
-    final_ext = audio_ext if media_type == 'audio' else video_container
     final_file = None
 
+    _make_hidden_folder(staging)
     try:
         # Single-pass extract_info with download=True completely eliminates duplicate network requests
         with yt_dlp.YoutubeDL(ydl_opts) as ydl:
@@ -797,80 +817,107 @@ def download_media(url, media_type, quality_option, output_path, progress_hook=N
                     final_file = fp
                     break
 
-            if not final_file and info:
-                try:
-                    candidate = ydl.prepare_filename(info)
-                    base, _ = os.path.splitext(candidate)
-                    for fp in (candidate, f"{base}.{final_ext}"):
-                        if os.path.isfile(fp):
-                            final_file = fp
-                            break
-                except Exception:
-                    pass
-
         # Fallback to hook-tracked files
         if not final_file:
             for fp in reversed(postprocessed_files + downloaded_files):
-                base, _ = os.path.splitext(fp)
-                for cand in (fp, f"{base}.{final_ext}"):
-                    if os.path.isfile(cand):
-                        final_file = cand
-                        break
-                if final_file:
+                if os.path.isfile(fp):
+                    final_file = fp
                     break
 
+        final_file = move_finished_files(staging, output_path, final_file)
+        if not final_file:
+            raise RuntimeError("Nothing was saved. The site may not offer a downloadable file for this link.")
+
         file_size = None
-        if final_file:
-            try:
-                file_size = os.path.getsize(final_file)
-            except OSError:
-                pass
+        try:
+            file_size = os.path.getsize(final_file)
+        except OSError:
+            pass
         return {
             "success": True,
-            "file_path": os.path.abspath(final_file) if final_file else None,
+            "file_path": os.path.abspath(final_file),
             "file_size": file_size,
             "title": (info or {}).get('title')
         }
     except yt_dlp.utils.DownloadCancelled:
-        _cleanup_partial_files(partial_files | set(downloaded_files))
+        shutil.rmtree(staging, ignore_errors=True)
         return {"cancelled": True}
     except Exception:
         if cancel_event and cancel_event.is_set():
-            _cleanup_partial_files(partial_files | set(downloaded_files))
+            shutil.rmtree(staging, ignore_errors=True)
             return {"cancelled": True}
+        _remove_if_empty(staging)  # partial files stay, so a retry can resume them
         raise
 
 # yt-dlp stream files waiting to be merged, e.g. "Title.f401.mp4", "Title.f251-drc.webm", "Title.fhls-720p.mp4"
 _FORMAT_PART_RE = re.compile(r"\.f(\d[\w-]*|hls-[\w-]+|dash-[\w-]+)\.[A-Za-z0-9]+$")
 
 
-def _cleanup_partial_files(files):
-    """Removes what a cancelled download leaves behind.
+def _make_hidden_folder(path):
+    """Creates the working folder, hidden so a half-finished download does not clutter the save folder."""
+    os.makedirs(path, exist_ok=True)
+    if sys.platform == "win32":
+        ctypes.windll.kernel32.SetFileAttributesW(path, 0x2)  # FILE_ATTRIBUTE_HIDDEN
 
-    That is .part/.ytdl files, fragment pieces, and finished single streams
-    (like 'Title.f401.mp4') that were waiting to be merged. A finished, merged
-    file is never touched.
-    """
-    import glob
-    targets = set()
-    for fp in files:
-        if not fp:
-            continue
-        base = fp[:-5] if fp.endswith('.part') else fp
-        targets.update({fp, base + '.part', base + '.ytdl', fp + '.ytdl'})
-        targets.update(glob.glob(glob.escape(base) + '.part-Frag*'))
-        targets.update(glob.glob(glob.escape(fp) + '-Frag*'))
-    for path in targets:
-        name = os.path.basename(path)
-        removable = (name.endswith(('.part', '.ytdl')) or '.part-Frag' in name or '-Frag' in name
-                     or _FORMAT_PART_RE.search(name))
-        if not removable:
-            continue
+
+def _is_leftover(name):
+    return name.endswith(('.part', '.ytdl')) or '-Frag' in name or bool(_FORMAT_PART_RE.search(name))
+
+
+def _move_without_overwrite(source, target):
+    """Renames source to target, or to 'name (2).ext' and so on. Returns the path used."""
+    stem, ext = os.path.splitext(target)
+    candidate, number = target, 1
+    while True:
+        if not os.path.exists(candidate):
+            try:
+                os.rename(source, candidate)
+                return candidate
+            except FileExistsError:
+                pass
+        number += 1
+        candidate = f"{stem} ({number}){ext}"
+
+
+def _remove_if_empty(folder):
+    for root, _, _ in sorted(os.walk(folder), reverse=True):
         try:
-            if os.path.isfile(path):
-                os.remove(path)
+            os.rmdir(root)
         except OSError:
             pass
+
+
+def move_finished_files(staging, output_path, primary):
+    """
+    Moves the finished files out of the working folder without ever replacing an existing file,
+    then removes the folder. Returns the new path of the main file, or None if there is none.
+    """
+    if not os.path.isdir(staging):
+        return None
+    files = [os.path.join(root, name) for root, _, names in os.walk(staging) for name in names]
+    primary = os.path.normcase(os.path.abspath(primary)) if primary else None
+    main = next((f for f in files if os.path.normcase(os.path.abspath(f)) == primary), None)
+    others = [f for f in files if f != main and not _is_leftover(os.path.basename(f))]
+    if main is None:
+        if not others:
+            return None
+        main = max(others, key=os.path.getsize)
+        others.remove(main)
+
+    def destination(path):
+        target = os.path.join(output_path, os.path.relpath(path, staging))
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        return target
+
+    old_stem = os.path.splitext(main)[0]
+    saved = _move_without_overwrite(main, destination(main))
+    new_stem = os.path.splitext(saved)[0]
+    for path in others:
+        # Side files such as subtitles keep following the name of the main file.
+        target = new_stem + path[len(old_stem):] if path.startswith(old_stem + '.') else destination(path)
+        _move_without_overwrite(path, target)
+    shutil.rmtree(staging, ignore_errors=True)
+    return saved
 
 def download_bulk_queue(items, media_type, quality_option, output_path,
                         overall_hook=None, item_hook=None, cancel_event=None,
@@ -888,14 +935,15 @@ def download_bulk_queue(items, media_type, quality_option, output_path,
     for idx, item in enumerate(items):
         if cancel_event and cancel_event.is_set():
             if overall_hook:
-                overall_hook(idx, total, "Download Cancelled by User", "cancelled")
+                overall_hook(idx, total, "Download Cancelled by User", "cancelled", item.get('_origIdx', idx))
             break
 
         title = item.get('title', f"Video {idx+1}")
         url = item.get('url')
+        row = item.get('_origIdx', idx)   # the row on screen, which differs when items are unticked
 
         if overall_hook:
-            overall_hook(idx + 1, total, title, "downloading")
+            overall_hook(idx + 1, total, title, "downloading", row)
 
         try:
             res = with_cookie_fallback(
@@ -919,11 +967,11 @@ def download_bulk_queue(items, media_type, quality_option, output_path,
             )
             if res and res.get('cancelled'):
                 if overall_hook:
-                    overall_hook(idx, total, "Download Cancelled by User", "cancelled")
+                    overall_hook(idx, total, "Download Cancelled by User", "cancelled", row)
                 break
             successful += 1
             if overall_hook:
-                overall_hook(idx + 1, total, title, "finished")
+                overall_hook(idx + 1, total, title, "finished", row)
 
             # Append completed bulk download to history.json
             fp = res.get('file_path') if res else None
@@ -940,14 +988,14 @@ def download_bulk_queue(items, media_type, quality_option, output_path,
         except Exception as e:
             if cancel_event and cancel_event.is_set():
                 if overall_hook:
-                    overall_hook(idx, total, "Download Cancelled by User", "cancelled")
+                    overall_hook(idx, total, "Download Cancelled by User", "cancelled", row)
                 break
             failed.append((title, str(e)))
             if overall_hook:
-                overall_hook(idx + 1, total, title, "error")
+                overall_hook(idx + 1, total, title, "error", row, str(e))
 
     if overall_hook and not (cancel_event and cancel_event.is_set()):
-        overall_hook(total, total, f"Completed: {successful}/{total} successful", "finished")
+        overall_hook(total, total, f"Completed: {successful}/{total} successful", "summary")
 
     return {
         'total': total,

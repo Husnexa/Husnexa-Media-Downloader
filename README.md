@@ -1,6 +1,9 @@
 # Husnexa Media Downloader
 
+[![Latest release](https://img.shields.io/github/v/release/Husnexa/Husnexa-Media-Downloader?style=for-the-badge)](https://github.com/Husnexa/Husnexa-Media-Downloader/releases/latest)
 ![Windows 10/11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?style=for-the-badge&logo=windows&logoColor=white)
+[![Tests](https://img.shields.io/github/actions/workflow/status/Husnexa/Husnexa-Media-Downloader/tests.yml?branch=main&style=for-the-badge&label=tests)](https://github.com/Husnexa/Husnexa-Media-Downloader/actions/workflows/tests.yml)
+[![MIT License](https://img.shields.io/badge/license-MIT-blue?style=for-the-badge)](LICENSE)
 
 A Windows desktop app for downloading video and audio from many sites, with a
 liquid-glass interface. Paste a link, pick a quality, and download. It also handles
@@ -14,21 +17,26 @@ playlists and bulk lists. The download engine updates itself in one click.
 
 Get `Husnexa_Setup_v<version>.exe` from the [latest release](https://github.com/Husnexa/Husnexa-Media-Downloader/releases/latest) and run it. That's it. No Python needed.
 
+The installer is not code-signed, so Windows SmartScreen may warn you: choose **More info**, then **Run anyway**.
+Each release page lists the file's SHA-256, and the app checks it before installing an update.
+Coming from version 1.2.5 or older? Download and run the installer once; after that the **Update** button does it.
+
 ## What it does
 
 - **Many sites** — video and audio from over a thousand sites.
 - **Single or bulk** — one link, a whole playlist, or a pasted list of links.
-- **Download queue** — add more downloads while one is running; each row shows thumbnail, speed, size and time left.
-- **Video as MP4 or MKV** — you choose. MP4 plays everywhere; MKV keeps every codec.
+- **Download queue** — add more downloads while one is running; each row shows thumbnail, speed, size and time left. Unfinished downloads come back when you reopen the app.
+- **Video as MP4 or MKV** — you choose. The resolution you pick comes first; MP4 uses the most compatible streams available at that resolution (4K is often AV1 or VP9, which some older players cannot play).
 - **Up to 8K** — pick the exact resolution, with the file size shown before you download.
 - **Audio** — MP3, M4A or WAV, with optional metadata and cover art.
 - **Folder per site** — optional. Off by default, so everything goes into one folder; turn it on to sort downloads into YouTube, TikTok and so on.
 - **Clip a part** — download only the section you need, with optional subtitles.
+- **Never overwrites** — a second file with the same title is saved as `name (2)`.
 - **YouTube button** — download from the player with the browser extension.
 - **Turbo mode** — downloads a video's fragments in parallel for more speed.
 - **Control** — pause, resume and cancel any download.
-- **Login-only videos** — retries automatically with your browser sign-in, or import a `cookies.txt` file.
-- **Updates** — one click for the download engine, and the app tells you when a new version is out.
+- **Login-only videos** — after you allow it once, retries with your browser sign-in; or import a `cookies.txt` file.
+- **Updates** — one click for the download engine (applied at the next start), and the app tells you when a new version is out.
 - **Light and dark mode** — glass look, animated background, wave progress bar. Pop-ups close with Escape and the whole app works from the keyboard.
 
 ## YouTube download button
@@ -58,7 +66,7 @@ See the [privacy policy](docs/PRIVACY.md) for how the extension handles your dat
 
 ## Run from source
 
-Needs Windows and Python 3.10+.
+Needs Windows and Python 3.11 (3.10 or newer should work).
 
 ```bash
 git clone https://github.com/Husnexa/Husnexa-Media-Downloader.git
@@ -73,7 +81,7 @@ To use the browser extension from source, run `python native_host_setup.py regis
 
 | Goal | Command | Output |
 |---|---|---|
-| Portable exe | `build_exe.bat` | `dist/` |
+| Portable folder | `build_exe.bat` | `dist/Husnexa/` |
 | Installer | `build_installer.bat` (needs Inno Setup) | `installer_output/` |
 
 ## Where things are
@@ -81,7 +89,8 @@ To use the browser extension from source, run `python native_host_setup.py regis
 | | Installed | From source |
 |---|---|---|
 | App | `%LOCALAPPDATA%\Programs\Husnexa` | the cloned folder |
-| Downloads | the folder you pick in Settings | same |
+| Settings, history, queue | `%LOCALAPPDATA%\Husnexa\MediaDownloader` | same |
+| Downloads | the folder you pick in the app | same |
 
 ## Support
 

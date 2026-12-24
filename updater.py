@@ -11,7 +11,7 @@ import hashlib
 from concurrent.futures import ThreadPoolExecutor
 import requests
 
-APP_VERSION = "1.2.7"
+APP_VERSION = "1.2.8"
 # App self-update checks the latest GitHub release of this "owner/repo". Empty turns it off.
 GITHUB_REPO = "Husnexa/Husnexa-Media-Downloader"
 PYPI_URL = "https://pypi.org/pypi/yt-dlp/json"
@@ -25,13 +25,48 @@ _cached_ytdlp_ver = None
 
 
 def get_local_appdata_dir():
-    """Returns %LOCALAPPDATA%\\Husnexa."""
+    """Returns %LOCALAPPDATA%\\Husnexa\\MediaDownloader, this app's own data folder."""
     base = os.environ.get("LOCALAPPDATA", os.path.expanduser("~\\AppData\\Local"))
-    return os.path.join(base, "Husnexa")
+    return os.path.join(base, "Husnexa", "MediaDownloader")
+
+
+def migrate_old_data():
+    """
+    Brings settings, history and cookies over from %LOCALAPPDATA%\\Husnexa, where versions up to
+    1.2.7 kept them next to other Husnexa tools. Runs once. Settings and history are copied, so
+    nothing another tool might read disappears; the cookie file is moved.
+    """
+    new_dir = get_local_appdata_dir()
+    old_dir = os.path.dirname(new_dir)
+    marker = os.path.join(new_dir, ".migrated")
+    if os.path.exists(marker):
+        return
+    try:
+        os.makedirs(new_dir, exist_ok=True)
+        for name, transfer in (("settings.json", shutil.copy2), ("history.json", shutil.copy2),
+                               ("cookies.txt", shutil.move)):
+            source, target = os.path.join(old_dir, name), os.path.join(new_dir, name)
+            if os.path.isfile(source) and not os.path.exists(target):
+                transfer(source, target)
+        with open(marker, "w", encoding="utf-8") as f:
+            f.write(APP_VERSION)
+    except OSError as e:
+        print(f"Could not move old settings: {e}")
+
+
+def remove_stray_cookie_files():
+    """Deletes temporary extension cookie files left behind by a force-closed app."""
+    new_dir = get_local_appdata_dir()
+    for folder in (new_dir, os.path.dirname(new_dir)):
+        for path in glob.glob(os.path.join(glob.escape(folder), "extension_cookies_*.txt")):
+            try:
+                os.remove(path)
+            except OSError:
+                pass
 
 
 def get_ytdlp_update_dir():
-    """Returns %LOCALAPPDATA%\\Husnexa\\yt_dlp_update."""
+    """Returns the folder of the updated download engine, inside the app data folder."""
     return os.path.join(get_local_appdata_dir(), "yt_dlp_update")
 
 
@@ -43,19 +78,83 @@ def is_ytdlp_custom():
     )
 
 
+def _read_engine_version(folder):
+    """Returns the version of the yt-dlp copy in folder without importing it, or None."""
+    try:
+        with open(os.path.join(folder, "yt_dlp", "version.py"), "r", encoding="utf-8") as f:
+            match = re.search(r"^__version__\s*=\s*['\"]([^'\"]+)", f.read(), re.MULTILINE)
+    except OSError:
+        return None
+    return match.group(1) if match else None
+
+
+def _bundled_engine_version():
+    """Returns the version of the yt-dlp that shipped with the app, or None."""
+    try:
+        from importlib.metadata import version
+        return version("yt-dlp")
+    except Exception:
+        return None
+
+
+def _apply_pending_engine():
+    """Swaps in an update downloaded last session. Nothing is running from either folder yet."""
+    target = get_ytdlp_update_dir()
+    pending, old = target + "_pending", target + "_old"
+    if not os.path.isfile(os.path.join(pending, "yt_dlp", "__init__.py")):
+        return
+    shutil.rmtree(old, ignore_errors=True)
+    try:
+        if os.path.exists(target):
+            os.rename(target, old)
+        os.rename(pending, target)
+    except OSError:
+        if os.path.exists(old) and not os.path.exists(target):
+            os.rename(old, target)
+    shutil.rmtree(old, ignore_errors=True)
+
+
 def setup_ytdlp_override():
     """
-    At app startup, BEFORE importing yt_dlp or downloader:
-    Check whether %LOCALAPPDATA%\\Husnexa\\yt_dlp_update\\yt_dlp exists,
-    and if so, insert that folder at sys.path[0] so the updated yt-dlp overrides the bundled one.
+    At app startup, BEFORE importing yt_dlp or downloader: put the updated engine at sys.path[0]
+    so it overrides the bundled one. An update that is incomplete, or not newer than the engine
+    shipped with this app version, is deleted instead.
     """
     target_dir = get_ytdlp_update_dir()
-    init_file = os.path.join(target_dir, "yt_dlp", "__init__.py")
-    if os.path.isfile(init_file):
-        if target_dir not in sys.path:
-            sys.path.insert(0, target_dir)
+    if target_dir in sys.path:
         return True
-    return False
+    _apply_pending_engine()
+    if not os.path.isfile(os.path.join(target_dir, "yt_dlp", "__init__.py")):
+        return False
+    updated, bundled = _read_engine_version(target_dir), _bundled_engine_version()
+    if not updated or (bundled and parse_version(updated) <= parse_version(bundled)):
+        shutil.rmtree(target_dir, ignore_errors=True)
+        return False
+    sys.path.insert(0, target_dir)
+    return True
+
+
+def disable_ytdlp_override():
+    """
+    Called when the updated engine cannot be imported: sets it aside so the bundled one loads.
+    Returns False if no update was in use.
+    """
+    global _cached_ytdlp_ver
+    target_dir = get_ytdlp_update_dir()
+    if target_dir not in sys.path:
+        return False
+    sys.path.remove(target_dir)
+    for name in list(sys.modules):
+        if name.split(".")[0] in ("yt_dlp", "yt_dlp_ejs"):
+            del sys.modules[name]
+    broken = target_dir + "_broken"
+    shutil.rmtree(broken, ignore_errors=True)
+    try:
+        os.rename(target_dir, broken)
+    except OSError:
+        shutil.rmtree(target_dir, ignore_errors=True)
+    _cached_ytdlp_ver = None
+    return True
 
 
 def is_directory_writable(dir_path):
@@ -322,7 +421,7 @@ def _process_release_data(data):
         "expected_sha256": expected_sha256,
         "html_url": data.get("html_url", f"https://github.com/{GITHUB_REPO}/releases/latest"),
         "is_frozen": getattr(sys, "frozen", False),
-        "can_auto_update": True,
+        "can_auto_update": bool(expected_sha256),
         "error": None,
     }
 
@@ -371,8 +470,8 @@ def _install_matching_ejs(wheel_dir):
 
 def perform_ytdlp_update(progress_cb=None):
     """
-    Downloads the latest yt-dlp wheel (.whl) from PyPI and extracts it to
-    %LOCALAPPDATA%\\Husnexa\\yt_dlp_update\\.
+    Downloads the latest yt-dlp wheel (.whl) from PyPI and stages it next to the engine folder.
+    It is swapped in at the next start, so a running download never sees half of each version.
     """
     global _cached_ytdlp_ver
     check_info = check_ytdlp_update()
@@ -424,21 +523,12 @@ def perform_ytdlp_update(progress_cb=None):
         if progress_cb:
             progress_cb(90, "Matching YouTube components...")
         _install_matching_ejs(temp_dir)
-        try:
-            if os.path.exists(target_dir):
-                shutil.rmtree(target_dir)
-            shutil.move(temp_dir, target_dir)
-        except Exception:
-            for root, _, files in os.walk(temp_dir):
-                rel = os.path.relpath(root, temp_dir)
-                dest_sub = os.path.join(target_dir, rel)
-                os.makedirs(dest_sub, exist_ok=True)
-                for f in files:
-                    try:
-                        shutil.copy2(os.path.join(root, f), os.path.join(dest_sub, f))
-                    except Exception:
-                        pass
-            shutil.rmtree(temp_dir, ignore_errors=True)
+        if not _read_engine_version(temp_dir):
+            return {"error": "Downloaded wheel is invalid (missing version)."}
+        pending = target_dir + "_pending"
+        if os.path.exists(pending):
+            shutil.rmtree(pending)
+        os.rename(temp_dir, pending)
         _cached_ytdlp_ver = latest_ver
         if progress_cb:
             progress_cb(100, f"Updated to v{latest_ver}")
@@ -467,6 +557,12 @@ def download_and_verify_app_update(
         asset_name = "Husnexa_Setup.exe"
     clean_name = re.sub(r"[^\w\.-]", "_", asset_name)
     target_path = os.path.join(temp_dir, f"setup_{os.getpid()}_{clean_name}")
+    # Installers from earlier updates are about 80 MB each and were never removed.
+    for leftover in glob.glob(os.path.join(glob.escape(temp_dir), "setup_*.exe")):
+        try:
+            os.remove(leftover)
+        except OSError:
+            pass
     try:
         if progress_cb:
             progress_cb(5, "Connecting to download server...")
@@ -538,52 +634,6 @@ def launch_installer_update(setup_exe_path):
         os._exit(0)
     except Exception as e:
         return {"error": f"Failed to launch installer: {e}"}
-
-
-apply_portable_update = launch_installer_update
-
-
-def download_app_asset(asset_url, asset_name="", progress_cb=None):
-    """Fallback manual download into user's Downloads folder."""
-    dest_dir = os.path.join(os.path.expanduser("~"), "Downloads")
-    if not os.path.isdir(dest_dir):
-        dest_dir = os.getcwd()
-    if not asset_name:
-        asset_name = "Husnexa_Setup.exe"
-    base, ext = os.path.splitext(asset_name)
-    target_path = os.path.join(dest_dir, asset_name)
-    counter = 1
-    while os.path.exists(target_path):
-        target_path = os.path.join(dest_dir, f"{base} ({counter}){ext}")
-        counter += 1
-    try:
-        if progress_cb:
-            progress_cb(5, "Connecting to GitHub...")
-        resp = requests.get(
-            asset_url,
-            stream=True,
-            timeout=60,
-            headers={"User-Agent": f"Husnexa/{APP_VERSION}"},
-        )
-        resp.raise_for_status()
-        total_len = int(resp.headers.get("content-length", 0))
-        downloaded = 0
-        with open(target_path, "wb") as f:
-            for chunk in resp.iter_content(chunk_size=131072):
-                if not chunk:
-                    continue
-                f.write(chunk)
-                downloaded += len(chunk)
-                if total_len > 0 and progress_cb:
-                    pct = int((downloaded / total_len) * 100)
-                    down_mb = downloaded / 1048576
-                    tot_mb = total_len / 1048576
-                    progress_cb(pct, f"Downloading {asset_name} ({down_mb:.1f} / {tot_mb:.1f} MB)...")
-        if progress_cb:
-            progress_cb(100, "Download complete!")
-        return {"success": True, "file_path": target_path}
-    except Exception as e:
-        return {"error": str(e)}
 
 
 def open_file_location(path):

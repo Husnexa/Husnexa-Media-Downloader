@@ -48,7 +48,8 @@ def test_release_manifests_match_setup_constants():
     assert firefox["path"] == chromium["path"] == native_host_setup.HELPER_EXE_NAME
 
 
-def test_store_package_has_no_fixed_key():
+def test_store_package_has_no_fixed_key(tmp_path, monkeypatch):
+    monkeypatch.setattr(build_extension_package, "OUTPUT_DIR", str(tmp_path))
     with zipfile.ZipFile(build_extension_package.build()) as z:
         assert "key" not in json.loads(z.read("manifest.json"))
         assert {"background.js", "content.js", "icons/icon128.png"} <= set(z.namelist())
@@ -524,22 +525,15 @@ def test_safe_extractall_allows_normal_files(tmp_path):
     assert (tmp_path / "out" / "yt_dlp" / "__init__.py").exists()
 
 
-def test_cancel_cleanup_removes_leftovers_but_keeps_finished_files(tmp_path):
-    def make(name):
-        p = tmp_path / name
-        p.write_bytes(b"x")
-        return str(p)
+def test_finishing_keeps_leftovers_out_and_never_overwrites(tmp_path):
+    staging = tmp_path / ".hx-1"
+    staging.mkdir()
+    for name in ("Film.mp4", "Film.en.vtt", "Film.f401.mp4", "Film.f140.m4a.part"):
+        (staging / name).write_bytes(b"new")
+    (tmp_path / "Film.mp4").write_bytes(b"old")
 
-    video_part = make("Film.f401.mp4.part")
-    frag = make("Film.f401.mp4.part-Frag3")
-    audio_stream = make("Film.f140.m4a")
-    ytdl = make("Film.f401.mp4.ytdl")
-    finished = make("Episode.final.mp4")
-    other = make("Unrelated.mp4")
+    saved = downloader.move_finished_files(str(staging), str(tmp_path), str(staging / "Film.mp4"))
 
-    downloader._cleanup_partial_files({video_part, str(tmp_path / "Film.f401.mp4"), audio_stream, finished})
-
-    for gone in (video_part, frag, audio_stream, ytdl):
-        assert not os.path.exists(gone), gone
-    assert os.path.exists(finished)
-    assert os.path.exists(other)
+    assert saved == str(tmp_path / "Film (2).mp4")
+    assert (tmp_path / "Film.mp4").read_bytes() == b"old"
+    assert sorted(os.listdir(tmp_path)) == ["Film (2).en.vtt", "Film (2).mp4", "Film.mp4"]

@@ -320,8 +320,9 @@ async function loadUserSettings() {
     if (containerSelect) { containerSelect.value = s.video_container === 'mkv' ? 'mkv' : 'mp4'; applyVideoTypeLabels(); }
     if (siteFoldersCheck) siteFoldersCheck.checked = s.site_folders === true;
     mirrorOptionsToBulk();
-    autoCookiesEnabled = s.auto_cookies !== false;
+    autoCookiesEnabled = s.auto_cookies !== false && s.cookie_consent_asked === true;
     updateCookieBrowserUI(s.cookie_browser);
+    if (s.cookie_consent_asked !== true && consentModalOverlay) consentModalOverlay.classList.add('show');
   } catch (e) {
     console.warn("Failed to load settings:", e);
   }
@@ -679,7 +680,13 @@ analyzeBtn.addEventListener('click', async () => {
   }
 });
 
+function resetClipTimes() {
+  if (clipStartInput) clipStartInput.value = '';
+  if (clipEndInput) clipEndInput.value = '';
+}
+
 function displaySinglePreview(data) {
+  resetClipTimes(); // a range typed for the last video must not cut this one
   previewTitle.textContent = data.title || "Video";
   previewChannel.textContent = data.channel || data.platform || "";
   previewPlatform.textContent = data.platform || "Video";
@@ -1004,19 +1011,22 @@ startDownloadBtn.addEventListener('click', async () => {
         lastDismissedClipboardUrl = url; // don't offer the link we just downloaded again
         singleUrlInput.value = '';
         singleUrlInput.focus();
+        resetClipTimes();
 
         try {
+          const fileType = ((lastDownloadedFilePath || '').split('.').pop() || videoTypeLabel).toUpperCase();
+          const videoLabel = selectedVideoQuality === 'best' ? `Best ${fileType}` : `${selectedVideoQuality}p ${fileType}`;
           const histItem = {
             id: Date.now().toString(),
             title: currentSingleData.title || "Downloaded Media",
             platform: currentSingleData.platform || "Online Video",
             url: url,
             file_path: lastDownloadedFilePath,
-            format: selectedMediaType === 'audio' ? selectedAudioQuality : `${selectedVideoQuality}p ${videoTypeLabel}`,
+            format: selectedMediaType === 'audio' ? selectedAudioQuality : videoLabel,
             duration: currentSingleData.duration || "--",
             thumbnail: currentSingleData.thumbnail || "",
             size: progressSize ? progressSize.textContent.split('/')[0].trim() : "",
-            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+            timestamp: new Date().toLocaleString([], { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
           };
           await window.pywebview.api.add_history(histItem);
           updateHistoryCount();
@@ -1071,6 +1081,7 @@ startDownloadBtn.addEventListener('click', async () => {
     const cap = bulkResCapSelect ? bulkResCapSelect.value : 'best';
     const quality = selectedMediaType === 'video' ? cap : selectedAudioQuality;
     progressTitle.textContent = `Processing Queue (0 / ${itemsToDownload.length})`;
+    itemsToDownload.forEach((item) => setBulkRowStatus(item._origIdx, 'pending'));
 
     try {
       const res = await window.pywebview.api.download_bulk(
@@ -1089,7 +1100,13 @@ startDownloadBtn.addEventListener('click', async () => {
         progressFill.style.width = '100%';
         progressPercent.textContent = '100%';
         showFinishedStats(null);
-        showToast(`Queue complete: ${res.successful}/${res.total} downloaded`, "success", 4000);
+        const failedCount = (res.failed || []).length;
+        if (!failedCount) {
+          showToast(`Queue complete: ${res.successful}/${res.total} downloaded`, "success", 4000);
+        } else {
+          const [title, reason] = res.failed[0];
+          showToast(`${failedCount} of ${res.total} failed. ${title}: ${reason}`, res.successful ? "info" : "error", 9000);
+        }
         updateHistoryCount();
       }
     } catch (err) {
@@ -1336,29 +1353,28 @@ window.update_progress = function(percent, speed, eta, downloaded, total, status
   if (status) progressTitle.textContent = status;
 };
 
-window.update_bulk_progress = function(idx, total, title, status) {
-  progressTitle.textContent = `[${idx}/${total}] ${title}`;
-  const statusEl = document.getElementById(`bulk-status-${idx - 1}`);
-  if (statusEl) {
-    if (status === 'downloading') {
-      statusEl.textContent = 'Downloading...';
-      statusEl.style.background = 'rgba(6, 182, 212, 0.25)';
-      statusEl.style.color = '#22d3ee';
-    } else if (status === 'finished') {
-      statusEl.textContent = 'Done ✓';
-      statusEl.style.background = 'rgba(74, 222, 128, 0.25)';
-      statusEl.style.color = '#4ade80';
-      updateHistoryCount();
-    } else if (status === 'error') {
-      statusEl.textContent = 'Failed ✗';
-      statusEl.style.background = 'rgba(239, 68, 68, 0.25)';
-      statusEl.style.color = '#f87171';
-    } else if (status === 'cancelled') {
-      statusEl.textContent = 'Cancelled ✗';
-      statusEl.style.background = 'rgba(239, 68, 68, 0.25)';
-      statusEl.style.color = '#f87171';
-    }
-  }
+const bulkRowStyles = {
+  pending: ['Pending', '', ''],
+  downloading: ['Downloading...', 'rgba(6, 182, 212, 0.25)', '#22d3ee'],
+  finished: ['Done ✓', 'rgba(74, 222, 128, 0.25)', '#4ade80'],
+  error: ['Failed ✗', 'rgba(239, 68, 68, 0.25)', '#f87171'],
+  cancelled: ['Cancelled ✗', 'rgba(239, 68, 68, 0.25)', '#f87171']
+};
+
+// row is the item's position in the list on screen, not its position among the ticked ones
+function setBulkRowStatus(row, status, error) {
+  const statusEl = document.getElementById(`bulk-status-${row}`);
+  const style = bulkRowStyles[status];
+  if (!statusEl || !style) return;
+  [statusEl.textContent, statusEl.style.background, statusEl.style.color] = style;
+  statusEl.title = error || '';
+}
+
+window.update_bulk_progress = function(idx, total, title, status, row, error) {
+  setBulkRowStatus(row, status, error);
+  // Updates can arrive after the queue has ended; they must not replace the final title.
+  if (isDownloading) progressTitle.textContent = status === 'summary' ? title : `[${idx}/${total}] ${title}`;
+  if (status === 'finished') updateHistoryCount();
 };
 
 // ================= LIQUID GLASS TOAST SYSTEM =================
@@ -1508,6 +1524,20 @@ if (importCookiesFileBtn) {
     }
   });
 }
+
+// ================= FIRST-RUN SIGN-IN QUESTION =================
+const consentModalOverlay = document.getElementById('consentModalOverlay');
+async function answerCookieConsent(allow) {
+  consentModalOverlay.classList.remove('show');
+  autoCookiesEnabled = allow;
+  updateCookieBrowserUI(selectedCookieBrowser);
+  if (window.pywebview && window.pywebview.api) {
+    await window.pywebview.api.set_auto_cookies(allow);
+  }
+}
+document.getElementById('consentYesBtn').addEventListener('click', () => answerCookieConsent(true));
+document.getElementById('consentNoBtn').addEventListener('click', () => answerCookieConsent(false));
+document.getElementById('closeConsentModalBtn').addEventListener('click', () => consentModalOverlay.classList.remove('show'));
 
 // ================= SYSTEM & UPDATE CONTROLLER =================
 
@@ -1825,25 +1855,19 @@ if (runAppUpdateBtn) {
       const res = await window.pywebview.api.download_app_update(assetUrl, assetName, expectedSize, expectedSha256);
       if (res && res.success) {
         if (appProgressFill) appProgressFill.style.width = '100%';
-        if (res.dev_mode) {
-          if (appProgressMsg) appProgressMsg.textContent = `✓ Downloaded Setup package (Dev Mode): ${res.file_path}`;
-          runAppUpdateBtn.style.display = 'none';
-          showToast("Update downloaded to temp folder (Running from Python source).", "info", 7000);
-        } else {
-          if (appProgressMsg) appProgressMsg.textContent = '✓ Setup verified! Launching installer wizard...';
-          runAppUpdateBtn.innerHTML = '<span>⏳</span> Launching Setup...';
-          showToast("Update ready. Launching installer...", "success", 3000);
-          setTimeout(async () => {
-            try {
-              await window.pywebview.api.apply_app_update(res.file_path);
-            } catch (applyErr) {
-              console.error("Apply update error:", applyErr);
-              showToast("Failed to launch installer: " + applyErr, "error");
-              runAppUpdateBtn.disabled = false;
-              runAppUpdateBtn.innerHTML = '<span>📥</span> Retry Update';
-            }
-          }, 1500);
-        }
+        if (appProgressMsg) appProgressMsg.textContent = '✓ Setup verified! Launching installer wizard...';
+        runAppUpdateBtn.innerHTML = '<span>⏳</span> Launching Setup...';
+        showToast("Update ready. Launching installer...", "success", 3000);
+        setTimeout(async () => {
+          try {
+            await window.pywebview.api.apply_app_update(res.file_path);
+          } catch (applyErr) {
+            console.error("Apply update error:", applyErr);
+            showToast("Failed to launch installer: " + applyErr, "error");
+            runAppUpdateBtn.disabled = false;
+            runAppUpdateBtn.innerHTML = '<span>📥</span> Retry Update';
+          }
+        }, 1500);
       } else {
         const err = (res && res.error) ? res.error : "Unknown error";
         showToast("App update failed: " + err, "error");

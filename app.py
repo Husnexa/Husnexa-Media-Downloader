@@ -7,10 +7,7 @@ curr_args = os.environ.get("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "")
 safe_flags = "--disable-features=CalculateNativeWinOcclusion,ElasticOverscroll --disable-gpu-process-crash-limit"
 os.environ["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = f"{safe_flags} {curr_args}".strip()
 
-# Initialize yt-dlp update override BEFORE importing downloader or yt_dlp
 import updater
-updater.setup_ytdlp_override()
-
 import single_instance
 
 def forward_to_running_copy(request):
@@ -36,11 +33,15 @@ def main():
             sys.exit(1)
 
     try:
+        # Only the running copy does this: it moves folders that another copy could be using.
+        updater.migrate_old_data()
+        updater.setup_ytdlp_override()  # BEFORE anything imports yt_dlp
         import app_glass
         app_glass.main(listener=listener, initial_request=request)
     except Exception as e:
         try:
             import traceback
+            os.makedirs(updater.get_local_appdata_dir(), exist_ok=True)
             log_file = os.path.join(updater.get_local_appdata_dir(), "app.log")
             with open(log_file, "a", encoding="utf-8") as f:
                 f.write(f"\n[LiquidGlass Fatal Error] {e}\n")

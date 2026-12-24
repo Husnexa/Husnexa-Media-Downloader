@@ -13,6 +13,7 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor
 
 import updater
+updater.migrate_old_data()
 updater.setup_ytdlp_override()
 
 import webview
@@ -44,7 +45,13 @@ def _get_downloader():
     if _downloader_mod is None:
         with _downloader_lock:
             if _downloader_mod is None:
-                import downloader as _dl
+                try:
+                    import downloader as _dl
+                except Exception:
+                    # A broken engine update must never leave the app unable to download.
+                    if not updater.disable_ytdlp_override():
+                        raise
+                    import downloader as _dl
                 _downloader_mod = _dl
     return _downloader_mod
 
@@ -114,6 +121,14 @@ def _read_win32_clipboard_text() -> str:
         return ""
     finally:
         _user32.CloseClipboard()
+
+
+def _ask_yes_no(text, title="Husnexa Media Downloader"):
+    """Native Yes/No box. Safe to call while the window is closing."""
+    if sys.platform != "win32":
+        return True
+    # MB_YESNO | MB_ICONWARNING | MB_TOPMOST; IDYES is 6
+    return _user32.MessageBoxW(None, text, title, 0x4 | 0x30 | 0x40000) == 6
 
 
 class _UiPusher:
@@ -194,9 +209,19 @@ class DownloaderApi:
 
     def _shutdown(self):
         """Stops any running download when the window closes."""
+        self._queue.stop_saving()  # first, so the stopped job is not recorded as cancelled
         self._ui.closed = True
         self._cancel_event.set()
         self._pause_event.set()
+
+    def _on_closing(self):
+        """Asks before closing would stop a download. Returning False keeps the window open."""
+        if self._download_gate.locked() and not _ask_yes_no(
+                "A download is running and closing the app stops it.\n\n"
+                "Downloads in the queue start again the next time you open the app. Close anyway?"):
+            return False
+        self._shutdown()
+        return True
 
     def get_settings(self):
         """Retrieves user settings from %LOCALAPPDATA%\\Husnexa\\settings.json."""
@@ -207,6 +232,7 @@ class DownloaderApi:
             "turbo_enabled": True,
             "cookie_browser": "none",
             "auto_cookies": True,
+            "cookie_consent_asked": False,
             "embed_metadata": False,
             "embed_subtitles": False,
             "video_container": "mp4",
@@ -246,18 +272,21 @@ class DownloaderApi:
         changes = {"cookie_browser": browser}
         if browser == "none":
             changes["auto_cookies"] = False
+            changes["cookie_consent_asked"] = True
         self.save_settings(changes)
         return {"success": True, "cookie_browser": browser}
 
     def set_auto_cookies(self, enabled):
         """Turns automatic cookie retries on or off."""
-        self.save_settings({"auto_cookies": bool(enabled)})
+        self.save_settings({"auto_cookies": bool(enabled), "cookie_consent_asked": True})
         return {"success": True, "auto_cookies": bool(enabled)}
 
     def _cookie_args(self, cookie_browser=None):
         """Returns (chosen source, auto retries on) from the caller or saved settings."""
         settings = self.get_settings()
-        return cookie_browser or settings.get("cookie_browser"), bool(settings.get("auto_cookies", True))
+        # Browser cookies are not read automatically until the user has said yes once.
+        auto = bool(settings.get("auto_cookies", True)) and bool(settings.get("cookie_consent_asked"))
+        return cookie_browser or settings.get("cookie_browser"), auto
 
     def _push_cookie_retry(self, source):
         """Shows which cookie source is being tried."""
@@ -532,12 +561,12 @@ class DownloaderApi:
         embed_subtitles = embed_subtitles or bool(settings.get("embed_subtitles"))
         embed_metadata = embed_metadata or bool(settings.get("embed_metadata"))
 
-        def overall_hook(idx, total, title, status):
+        def overall_hook(idx, total, title, status, row=-1, error=""):
             if not self._window:
                 return
             js = (
                 f"window.update_bulk_progress({idx}, {total}, "
-                f"{json.dumps(title)}, {json.dumps(status)});"
+                f"{json.dumps(title)}, {json.dumps(status)}, {json.dumps(row)}, {json.dumps(error)});"
             )
             self._ui.push(js)
 
@@ -1030,7 +1059,12 @@ def main(listener=None, initial_request=None):
         text_select=True,
     )
     api._set_window(window)
-    window.events.closing += api._shutdown
+    window.events.closing += api._on_closing
+    updater.remove_stray_cookie_files()
+
+    # Before new requests arrive, so they line up behind the downloads saved last time.
+    os.makedirs(updater.get_local_appdata_dir(), exist_ok=True)
+    api._queue.persist_to(os.path.join(updater.get_local_appdata_dir(), "queue.json"))
 
     if listener:
         single_instance.serve(listener, api._handle_pipe_request)

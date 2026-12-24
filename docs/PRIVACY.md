@@ -18,8 +18,8 @@ The extension can only read cookies for `youtube.com`. It does not read your coo
 
 - Cookies are filtered to the video's site and written to a temporary file for one download attempt. The file is deleted afterwards.
 - The app uses the cookies to contact that site as you would in your browser. They are not sent anywhere else.
-- If automatic sign-in retry is on, the app can also read cookies for the site from browsers installed on your PC. They are used the same way.
-- If you import a `cookies.txt` file, it is stored in `%LOCALAPPDATA%\Husnexa` until you delete it.
+- The app asks once before it uses cookies from your browsers. If automatic sign-in retry is on, the app can also read cookies for the site from browsers installed on your PC. They are used the same way.
+- If you import a `cookies.txt` file, it is stored in `%LOCALAPPDATA%\Husnexa\MediaDownloader` until you delete it or uninstall the app.
 - Your settings, download history and error log stay in that same folder on your PC. The log can include site names and error messages.
 
 ## Connections the app makes
@@ -30,7 +30,7 @@ The app connects to the sites you download from. It also contacts GitHub and PyP
 
 - Turn off **Automatic sign-in retry** in the app's Anti-Bot window to stop automatic cookie use. Choosing **Disabled** there turns cookies off completely.
 - Remove the extension from your browser at any time.
-- Delete `%LOCALAPPDATA%\Husnexa` to remove your settings, history, log and any imported cookies.
+- Delete `%LOCALAPPDATA%\Husnexa\MediaDownloader` to remove your settings, history, saved queue, log and any imported cookies.
 
 ## Changes and contact
 

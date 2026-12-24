@@ -2,7 +2,7 @@
 ; Husnexa
 
 #define MyAppName "Husnexa Media Downloader"
-#define MyAppVersion "1.2.7"
+#define MyAppVersion "1.2.8"
 #define MyAppPublisher "M.Husnan"
 #define MyAppURL "https://github.com/Husnexa/Husnexa-Media-Downloader"
 #define MyAppExeName "Husnexa.exe"
@@ -36,6 +36,17 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+
+[InstallDelete]
+; A damaged or older downloaded engine must not survive a reinstall or upgrade
+Type: filesandordirs; Name: "{localappdata}\Husnexa\yt_dlp_update"
+Type: filesandordirs; Name: "{localappdata}\Husnexa\MediaDownloader\yt_dlp_update"
+Type: filesandordirs; Name: "{localappdata}\Husnexa\MediaDownloader\yt_dlp_update_pending"
+
+[UninstallDelete]
+; Sign-in cookies should not outlive the app
+Type: files; Name: "{localappdata}\Husnexa\MediaDownloader\cookies.txt"
+Type: files; Name: "{localappdata}\Husnexa\MediaDownloader\extension_cookies_*.txt"
 
 [Files]
 Source: "dist\Husnexa\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs

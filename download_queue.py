@@ -1,4 +1,6 @@
 """Background download queue that runs one job at a time."""
+import json
+import os
 import re
 import threading
 import uuid
@@ -41,6 +43,9 @@ class DownloadQueue:
         self._gate = gate or threading.Lock()
         self._jobs = []
         self._wake = threading.Condition()
+        self._state_file = None
+        self._saved = None
+        self._save_lock = threading.Lock()
         threading.Thread(target=self._worker, daemon=True).start()
 
     def add(self, url, media_type="video", quality="best", title=None, options=None, thumbnail=""):
@@ -106,7 +111,47 @@ class DownloadQueue:
     def _public(job):
         return {k: v for k, v in job.items() if k != "options"}
 
+    def persist_to(self, path):
+        """Brings back the downloads left in path, then keeps the unfinished ones written there."""
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                entries = json.load(f)
+        except (OSError, ValueError):
+            entries = []
+        with self._save_lock:
+            self._state_file = path
+        for entry in entries if isinstance(entries, list) else []:
+            try:
+                self.add(entry["url"], entry["media_type"], entry["quality"], title=str(entry.get("title") or ""),
+                         options=dict(entry.get("options") or {}), thumbnail=str(entry.get("thumbnail") or ""))
+            except (KeyError, TypeError, ValueError):
+                continue  # one unreadable entry must not lose the rest
+
+    def stop_saving(self):
+        """Freezes the saved list, so downloads cancelled by closing the app are kept for next time."""
+        with self._save_lock:
+            self._state_file = None
+
+    def _save(self):
+        with self._save_lock:
+            if not self._state_file:
+                return
+            keys = ("url", "media_type", "quality", "title", "thumbnail", "options")
+            with self._wake:
+                text = json.dumps([{k: j[k] for k in keys} for j in self._jobs
+                                   if j["status"] in ("queued", "downloading")])
+            if text == self._saved:
+                return  # progress updates do not change what is saved
+            try:
+                with open(self._state_file + ".tmp", "w", encoding="utf-8") as f:
+                    f.write(text)
+                os.replace(self._state_file + ".tmp", self._state_file)
+                self._saved = text
+            except OSError:
+                pass
+
     def _changed(self):
+        self._save()
         if self._on_change:
             try:
                 self._on_change(self.snapshot())
