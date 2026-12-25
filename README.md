@@ -97,6 +97,8 @@ To use the browser extension from source, run `python native_host_setup.py regis
 
 Questions, problems or ideas: email **[support@husnexa.pk](mailto:support@husnexa.pk)** or [open an issue](https://github.com/Husnexa/Husnexa-Media-Downloader/issues).
 
+Website: **[husnexa.pk/apps/media-downloader](https://husnexa.pk/apps/media-downloader/)**
+
 ## License
 
 Released under the MIT License.
