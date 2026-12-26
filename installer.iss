@@ -51,6 +51,9 @@ Type: files; Name: "{localappdata}\Husnexa\MediaDownloader\extension_cookies_*.t
 [Files]
 Source: "dist\Husnexa\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "app_icon.ico"; DestDir: "{app}"; Flags: ignoreversion
+Source: "LICENSE"; DestDir: "{app}"; Flags: ignoreversion
+Source: "LICENSE.GPLv3.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "THIRD-PARTY-NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "native_host_chromium.json"; DestDir: "{app}"; Flags: ignoreversion
 Source: "native_host_firefox.json"; DestDir: "{app}"; Flags: ignoreversion
 Source: "extension\*"; DestDir: "{app}\extension"; Flags: ignoreversion recursesubdirs createallsubdirs

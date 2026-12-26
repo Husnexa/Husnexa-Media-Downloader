@@ -59,6 +59,7 @@ See the [privacy policy](docs/PRIVACY.md) for how the extension handles your dat
 | ![Home](docs/screenshots/home.png)<br>**Home** | ![History](docs/screenshots/history.png)<br>**History** |
 
 <sub>Screenshots use sample titles and made-up thumbnails.</sub>
+
 ## Quick start
 
 1. Open the app and paste a link.
@@ -93,6 +94,12 @@ To use the browser extension from source, run `python native_host_setup.py regis
 | Settings, history, queue | `%LOCALAPPDATA%\Husnexa\MediaDownloader` | same |
 | Downloads | the folder you pick in the app | same |
 
+## Credits
+
+The downloading is done by [yt-dlp](https://github.com/yt-dlp/yt-dlp), which is why so many sites work, and
+[FFmpeg](https://ffmpeg.org) joins and converts the files. This app gives them a window, a queue and its own updates.
+All parts and their licences: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+
 ## Support
 
 Questions, problems or ideas: email **[support@husnexa.pk](mailto:support@husnexa.pk)** or [open an issue](https://github.com/Husnexa/Husnexa-Media-Downloader/issues).
@@ -101,6 +108,7 @@ Website: **[husnexa.pk/apps/media-downloader](https://husnexa.pk/apps/media-down
 
 ## License
 
-Released under the MIT License.
+The app's own code is under the [MIT License](LICENSE), © 2026 M. Husnan. The programs that come with it keep
+their own licences, FFmpeg for example the GPL: see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 Only download content you have the right to download.
