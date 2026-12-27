@@ -33,7 +33,7 @@ Coming from version 1.2.5 or older? Download and run the installer once; after t
 - **Folder per site** — optional. Off by default, so everything goes into one folder; turn it on to sort downloads into YouTube, TikTok and so on.
 - **Clip a part** — download only the section you need, with optional subtitles.
 - **Never overwrites** — a second file with the same title is saved as `name (2)`.
-- **YouTube button** — download from the player with the browser extension.
+- **YouTube button** — download from the player with the browser extension: pick any quality the video has, and drag the button wherever you like.
 - **Turbo mode** — downloads a video's fragments in parallel for more speed.
 - **Control** — pause, resume and cancel any download.
 - **Login-only videos** — after you allow it once, retries with your browser sign-in; or import a `cookies.txt` file.
