@@ -133,6 +133,9 @@
               <button class="format-tab-btn" id="typeAudioBtn">
                 Audio (MP3 / M4A / WAV)
               </button>
+              <button class="format-tab-btn" id="typeTextBtn">
+                Transcript (Text)
+              </button>
             </div>
           </div>
 
@@ -157,6 +160,28 @@
               <button type="button" class="audio-btn" data-audio-quality="WAV" id="audioWavBtn" aria-pressed="false">
                 <div class="quality-label">🎼 WAV • Lossless</div>
                 <div class="quality-sub" id="audioWavSize">Original studio PCM</div>
+              </button>
+            </div>
+          </div>
+
+          <!-- Transcript Options -->
+          <div id="transcriptSection" style="display: none;">
+            <label class="compact-toggle-label" style="margin-bottom: 10px;">
+              <span>Language</span>
+              <select id="transcriptLanguage" class="glass-select-mini" aria-label="Transcript language"></select>
+            </label>
+            <div class="audio-options-row">
+              <button type="button" class="audio-btn selected" data-transcript="TXT" aria-pressed="true">
+                <div class="quality-label">📄 Text</div>
+                <div class="quality-sub">Just the words (.txt)</div>
+              </button>
+              <button type="button" class="audio-btn" data-transcript="TIMED" aria-pressed="false">
+                <div class="quality-label">🕒 Text with times</div>
+                <div class="quality-sub">A time on every line (.txt)</div>
+              </button>
+              <button type="button" class="audio-btn" data-transcript="SRT" aria-pressed="false">
+                <div class="quality-label">💬 Subtitle file</div>
+                <div class="quality-sub">For video editors (.srt)</div>
               </button>
             </div>
           </div>

@@ -25,7 +25,7 @@
     :host(.open.upward) .menu { top: auto; bottom: 100%; margin: 0 0 4px; }
     :host(.open.leftward) .menu { right: auto; left: 0; }
     .menu { overflow-y: auto; overscroll-behavior: contain; }
-    .menu button { display: block; width: 100%; padding: 8px 10px; border-radius: 7px; text-align: left;
+    .menu button { display: block; width: 100%; white-space: nowrap; padding: 8px 10px; border-radius: 7px; text-align: left;
       background: transparent; }
     .menu button:hover, .menu button:focus-visible { background: rgba(8, 145, 178, 0.75); }
   `;
@@ -90,17 +90,49 @@
       ...sizes.map((size) => ({
         label: NAMES[size] ? `${size}p (${NAMES[size]})` : `${size}p`, mediaType: 'video', quality: String(size)
       })),
-      { label: 'MP3 audio', mediaType: 'audio', quality: 'MP3' }
+      { label: 'MP3 audio', mediaType: 'audio', quality: 'MP3' },
+      { label: 'Transcript ▸', languages: true }
     ];
   }
 
-  function fillMenu(menu) {
-    menu.replaceChildren(...menuOptions().map((option) => {
+  // The second page of the menu: which language the transcript should be in.
+  function languageOptions() {
+    let list = [];
+    try {
+      list = JSON.parse(document.documentElement.dataset.husnexaCaptions || '[]');
+    } catch (error) { /* offer the spoken language only */ }
+    let last = null;
+    try {
+      last = localStorage.getItem('husnexaTranscript');
+    } catch (error) { /* storage can be turned off */ }
+    list.sort((a, b) => (b.code === last) - (a.code === last));
+    return [
+      { label: 'Spoken language', mediaType: 'transcript', quality: 'TXT' },
+      ...list.map((language) => ({
+        label: language.name, mediaType: 'transcript', quality: `TXT:${language.code}`
+      }))
+    ];
+  }
+
+  function fillMenu(menu, options = menuOptions()) {
+    menu.replaceChildren(...options.map((option) => {
       const item = document.createElement('button');
       item.type = 'button';
       item.textContent = option.label;
       item.setAttribute('role', 'menuitem');
-      item.addEventListener('click', () => request(option));
+      item.addEventListener('click', () => {
+        if (!option.languages) {
+          if (option.mediaType === 'transcript') {
+            try {
+              localStorage.setItem('husnexaTranscript', option.quality.split(':')[1] || '');
+            } catch (error) { /* storage can be turned off */ }
+          }
+          request(option);
+          return;
+        }
+        fillMenu(menu, languageOptions());
+        menu.scrollTop = 0;
+      });
       return item;
     }));
   }

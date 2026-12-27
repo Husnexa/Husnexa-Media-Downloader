@@ -32,6 +32,7 @@ ANALYZE_BULK_TIMEOUT_SECONDS = 150
 _PLAYABLE_EXTENSIONS = frozenset((
     ".mp4", ".m4v", ".mkv", ".webm", ".mov", ".avi", ".flv", ".ts", ".3gp",
     ".mp3", ".m4a", ".wav", ".ogg", ".opus", ".flac", ".aac",
+    ".txt", ".srt",  # transcripts
 ))
 
 # Lazy-loaded downloader module reference (avoids blocking window creation on yt_dlp import)

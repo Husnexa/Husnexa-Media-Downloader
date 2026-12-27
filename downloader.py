@@ -12,6 +12,7 @@ from urllib.parse import urlparse, parse_qs
 import imageio_ffmpeg
 import yt_dlp
 import husnexa_extractors
+import transcript
 
 # Generic URL regex matching any web video / audio link
 URL_REGEX = re.compile(r'https?://[^\s<>"]+')
@@ -414,7 +415,12 @@ def append_to_history(title, platform, media_type, quality, file_path, url=None,
                 history = []
 
         fsize = format_bytes(os.path.getsize(file_path)) if os.path.isfile(file_path) else ""
-        if media_type == 'audio':
+        if media_type == 'transcript':
+            style, _, language = str(quality).partition(":")
+            fmt_label = "SRT subtitles" if style.upper() == 'SRT' else "Transcript"
+            if language:
+                fmt_label = f"{fmt_label} ({language})"
+        elif media_type == 'audio':
             fmt_label = str(quality)
         else:
             file_type = os.path.splitext(file_path)[1].lstrip(".").upper() or "MP4"
@@ -621,6 +627,7 @@ def extract_video_info(url, cookie_browser=None):
             'audio_mp3_size': audio_mp3_size,
             'audio_m4a_size': audio_m4a_size,
             'audio_wav_size': audio_wav_size,
+            'transcript_languages': transcript.languages(info),
             'webpage_url': info.get('webpage_url', url)
         }
 
@@ -717,6 +724,24 @@ def video_format_opts(quality_option, video_container):
         sort.append('ext:mp4:m4a')
     return {'format': 'bv*+ba/b', 'format_sort': sort, 'merge_output_format': video_container}
 
+def _save_transcript(ydl_opts, url, style, output_path, site_folders, clip_range, use_cache, cancel_event):
+    """Saves the captions as a text or subtitle file. No video or audio is downloaded."""
+    ydl_opts = {**ydl_opts, 'postprocessors': [], 'writethumbnail': False, 'skip_download': True}
+    try:
+        with husnexa_extractors.register(yt_dlp.YoutubeDL(ydl_opts)) as ydl:
+            info = recall_info(url) if use_cache else None
+            if not info:
+                info = husnexa_extractors.extract(ydl, url, download=False)
+            if info and 'entries' in info:
+                info = next((e for e in (info.get('entries') or []) if e), info)
+            if cancel_event and cancel_event.is_set():
+                return {"cancelled": True}
+            path = transcript.save(ydl, info, style, output_path, site_folders, clip_range)
+    except transcript.NoCaptions as e:
+        raise FriendlyDownloadError(str(e)) from e
+    return {"success": True, "file_path": os.path.abspath(path), "file_size": os.path.getsize(path),
+            "title": info.get('title')}
+
 def download_media(url, media_type, quality_option, output_path, progress_hook=None,
                    turbo_threads=8, cancel_event=None, pause_event=None,
                    clip_start=None, clip_end=None, embed_subtitles=False,
@@ -724,8 +749,9 @@ def download_media(url, media_type, quality_option, output_path, progress_hook=N
                    video_container='mp4', site_folders=False):
     """
     Downloads media across any supported site:
-    - media_type: 'video' or 'audio'
-    - quality_option: height int (e.g. 1080), 'best', or 'MP3'/'M4A'/'WAV' for audio
+    - media_type: 'video', 'audio' or 'transcript'
+    - quality_option: height int (e.g. 1080), 'best', or 'MP3'/'M4A'/'WAV' for audio,
+      or 'TXT'/'TIMED'/'SRT' for a transcript
     - turbo_threads: number of parallel fragment download threads (default 8x)
     - cancel_event: threading.Event to abort download
     - pause_event: threading.Event to pause/resume download
@@ -844,6 +870,10 @@ def download_media(url, media_type, quality_option, output_path, progress_hook=N
         ydl_opts.update(video_format_opts(quality_option, video_container))
 
     final_file = None
+
+    if media_type == 'transcript':
+        return _save_transcript(ydl_opts, url, str(quality_option), output_path, site_folders, clip_range,
+                                use_cache=not cookie_file, cancel_event=cancel_event)
 
     _make_hidden_folder(staging)
     try:

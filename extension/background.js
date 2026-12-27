@@ -52,7 +52,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
   sendToApp({
     action: 'download',
     url: `https://www.youtube.com/watch?v=${message.videoId}`,
-    media_type: message.mediaType === 'audio' ? 'audio' : 'video',
+    media_type: ['audio', 'transcript'].includes(message.mediaType) ? message.mediaType : 'video',
     quality: String(message.quality || 'best'),
     title: String(message.title || '').slice(0, 300)
   }, respond);

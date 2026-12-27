@@ -2,7 +2,8 @@
 // Husnexa UI
 
 let currentMode = 'single'; // 'single' | 'bulk'
-let selectedMediaType = 'video'; // 'video' | 'audio'
+let selectedMediaType = 'video'; // 'video' | 'audio' | 'transcript'
+let selectedTranscript = 'TXT'; // 'TXT' | 'TIMED' | 'SRT'
 let selectedVideoQuality = 'best';
 let selectedAudioQuality = 'MP3';
 let currentSingleData = null;
@@ -386,7 +387,7 @@ window.addEventListener('resize', () => {
   const activeTab = currentMode === 'single' ? tabSingleBtn : tabBulkBtn;
   if (tabGlider && activeTab) updateGlider(tabGlider, activeTab);
   if (formatGlider && previewCard && previewCard.classList.contains('show')) {
-    const activeFormat = selectedMediaType === 'video' ? typeVideoBtn : typeAudioBtn;
+    const activeFormat = formatGlider.parentElement.querySelector('.format-tab-btn.active');
     if (activeFormat) updateGlider(formatGlider, activeFormat);
   }
 });
@@ -554,20 +555,52 @@ openDestBtn.addEventListener('click', async () => {
 function selectMediaType(type) {
   selectedMediaType = type;
   syncContainerEnabled();
-  if (type === 'video') {
-    typeVideoBtn.classList.add('active');
-    typeAudioBtn.classList.remove('active');
-    updateGlider(formatGlider, typeVideoBtn);
-    videoResolutionsSection.style.display = 'block';
-    audioQualitySection.style.display = 'none';
-  } else {
-    typeAudioBtn.classList.add('active');
-    typeVideoBtn.classList.remove('active');
-    updateGlider(formatGlider, typeAudioBtn);
-    videoResolutionsSection.style.display = 'none';
-    audioQualitySection.style.display = 'block';
-  }
+  [[typeVideoBtn, 'video', videoResolutionsSection], [typeAudioBtn, 'audio', audioQualitySection],
+    [typeTextBtn, 'transcript', transcriptSection]].forEach(([btn, name, section]) => {
+    btn.classList.toggle('active', type === name);
+    section.style.display = type === name ? 'block' : 'none';
+    if (type === name) updateGlider(formatGlider, btn);
+  });
 }
+
+// What the Download button asks for, matching the chosen tab
+function selectedSingleQuality() {
+  if (selectedMediaType === 'video') return selectedVideoQuality;
+  if (selectedMediaType === 'audio') return selectedAudioQuality;
+  return transcriptLanguage.value ? `${selectedTranscript}:${transcriptLanguage.value}` : selectedTranscript;
+}
+
+const transcriptLanguage = document.getElementById('transcriptLanguage');
+// Every language this video's captions can be saved in
+function fillTranscriptLanguages(list) {
+  const languages = list || [];
+  const first = new Option(languages.length ? 'Spoken language (recommended)' : 'This video has no captions', '');
+  const last = localStorage.getItem('husnexaTranscript');
+  const sorted = [...languages].sort((a, b) => (b.code === last) - (a.code === last));
+  transcriptLanguage.replaceChildren(first, ...sorted.map((item) =>
+    new Option(item.note ? `${item.name} (${item.note})` : item.name, item.code)));
+}
+transcriptLanguage.addEventListener('change', () => localStorage.setItem('husnexaTranscript', transcriptLanguage.value));
+
+const typeTextBtn = document.getElementById('typeTextBtn');
+const transcriptSection = document.getElementById('transcriptSection');
+typeTextBtn.addEventListener('click', () => selectMediaType('transcript'));
+transcriptSection.querySelectorAll('[data-transcript]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    selectedTranscript = btn.dataset.transcript;
+    transcriptSection.querySelectorAll('[data-transcript]').forEach((other) => {
+      other.classList.toggle('selected', other === btn);
+      other.setAttribute('aria-pressed', other === btn ? 'true' : 'false');
+    });
+  });
+});
+// A list downloads video or audio only
+tabBulkBtn.addEventListener('click', () => {
+  if (selectedMediaType === 'transcript') {
+    selectMediaType('video');
+    setBulkFormat('video', 'best');
+  }
+});
 typeVideoBtn.addEventListener('click', () => selectMediaType('video'));
 typeAudioBtn.addEventListener('click', () => selectMediaType('audio'));
 
@@ -694,6 +727,7 @@ function resetClipTimes() {
 }
 
 function displaySinglePreview(data) {
+  fillTranscriptLanguages(data.transcript_languages);
   resetClipTimes(); // a range typed for the last video must not cut this one
   previewTitle.textContent = data.title || "Video";
   previewChannel.textContent = data.channel || data.platform || "";
@@ -759,7 +793,7 @@ function displaySinglePreview(data) {
   previewCard.classList.add('show');
   selectMediaType('video');
   setTimeout(() => {
-    updateGlider(formatGlider, typeVideoBtn);
+    updateGlider(formatGlider, formatGlider.parentElement.querySelector('.format-tab-btn.active'));
   }, 40);
   updateDownloadButtonState();
 }
@@ -978,7 +1012,7 @@ startDownloadBtn.addEventListener('click', async () => {
       return;
     }
     const url = currentSingleData.webpage_url || singleUrlInput.value.trim();
-    const quality = selectedMediaType === 'video' ? selectedVideoQuality : selectedAudioQuality;
+    const quality = selectedSingleQuality();
     const clipStart = clipStartInput ? clipStartInput.value.trim() : "";
     const clipEnd = clipEndInput ? clipEndInput.value.trim() : "";
     const embedSubs = embedSubsCheck ? embedSubsCheck.checked : false;
@@ -1030,7 +1064,8 @@ startDownloadBtn.addEventListener('click', async () => {
             platform: currentSingleData.platform || "Online Video",
             url: url,
             file_path: lastDownloadedFilePath,
-            format: selectedMediaType === 'audio' ? selectedAudioQuality : videoLabel,
+            format: selectedMediaType === 'transcript' ? (selectedTranscript === 'SRT' ? 'SRT subtitles' : 'Transcript')
+              : (selectedMediaType === 'audio' ? selectedAudioQuality : videoLabel),
             duration: currentSingleData.duration || "--",
             thumbnail: currentSingleData.thumbnail || "",
             size: progressSize ? progressSize.textContent.split('/')[0].trim() : "",
@@ -1042,10 +1077,11 @@ startDownloadBtn.addEventListener('click', async () => {
 
         if (lastDownloadedFilePath && postDownloadBar) {
           if (openFileLabel) {
-            openFileLabel.textContent = selectedMediaType === 'audio' ? 'Play Audio' : 'Play Video';
+            openFileLabel.textContent = selectedMediaType === 'transcript' ? 'Open Transcript'
+              : (selectedMediaType === 'audio' ? 'Play Audio' : 'Play Video');
           }
           if (openFileIcon) {
-            openFileIcon.textContent = selectedMediaType === 'audio' ? '🎵' : '🎬';
+            openFileIcon.textContent = selectedMediaType === 'transcript' ? '📄' : (selectedMediaType === 'audio' ? '🎵' : '🎬');
           }
           postDownloadBar.style.display = 'flex';
         }
@@ -1202,10 +1238,10 @@ function renderQueue(jobs) {
     const isAudio = job.media_type === 'audio';
     const thumb = /^https?:\/\//i.test(job.thumbnail || '')
       ? `<img class="queue-thumb" src="${escapeHtml(job.thumbnail)}" alt="">`
-      : `<div class="queue-thumb">${isAudio ? '🎵' : '🎬'}</div>`;
+      : `<div class="queue-thumb">${job.media_type === 'transcript' ? '📄' : (isAudio ? '🎵' : '🎬')}</div>`;
     const quality = isAudio ? String(job.quality).toUpperCase()
       : (job.quality === 'best' ? 'Best' : `${job.quality}p`);
-    let detail = `${isAudio ? 'Audio' : 'Video'} • ${quality}`;
+    let detail = job.media_type === 'transcript' ? `Transcript • ${job.quality}` : `${isAudio ? 'Audio' : 'Video'} • ${quality}`;
     if (job.status === 'downloading') {
       const bits = [job.size, job.speed, job.eta ? `ETA ${job.eta}` : ''].filter(Boolean);
       if (bits.length) detail = bits.join(' • ');
@@ -1295,7 +1331,7 @@ async function addSelectionToQueue() {
   const api = window.pywebview.api;
   if (currentMode === 'single') {
     if (!currentSingleData) return;
-    const quality = selectedMediaType === 'video' ? selectedVideoQuality : selectedAudioQuality;
+    const quality = selectedSingleQuality();
     await api.enqueue_download(
       currentSingleData.webpage_url || singleUrlInput.value.trim(),
       selectedMediaType,
@@ -2191,7 +2227,7 @@ optionPairs.forEach(([single, bulk, prop]) => {
 });
 // "Video as" only matters for video downloads, so it is dimmed while Audio is chosen.
 function syncContainerEnabled() {
-  const isAudio = selectedMediaType === 'audio';
+  const isAudio = selectedMediaType !== 'video';
   [containerSelect, document.getElementById('containerSelectBulk')].forEach((el) => {
     if (!el) return;
     el.disabled = isAudio;

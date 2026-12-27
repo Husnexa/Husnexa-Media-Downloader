@@ -8,7 +8,9 @@ import uuid
 MAX_URL_LENGTH = 2048
 MAX_FINISHED_JOBS = 30
 AUDIO_QUALITIES = ("MP3", "M4A", "WAV")
+TRANSCRIPT_QUALITIES = ("TXT", "TIMED", "SRT")
 FINISHED_STATUSES = ("done", "failed", "cancelled")
+_LANGUAGE = re.compile(r"^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,12}){0,3}$")
 _URL_REGEX = re.compile(r"^https?://[^\s<>\"]+$", re.IGNORECASE)
 
 
@@ -25,6 +27,11 @@ def normalize_request(url, media_type="video", quality="best"):
         quality = str(quality or "best").lower()
         if quality != "best" and not quality.isdigit():
             raise ValueError("Unsupported video quality.")
+    elif media_type == "transcript":
+        style, _, language = str(quality or "TXT").partition(":")  # the language is optional: "TXT:ur"
+        quality = f"{style.upper()}:{language}" if language else style.upper()
+        if style.upper() not in TRANSCRIPT_QUALITIES or (language and not _LANGUAGE.match(language)):
+            raise ValueError("Unsupported transcript format.")
     else:
         raise ValueError("Unsupported media type.")
     return url, media_type, quality
