@@ -47,6 +47,10 @@ Coming from version 1.2.5 or older? Download and run the installer once; after t
 3. Turn on **Developer mode**, choose **Load unpacked**, and select the folder from step 1.
 4. Hover over a YouTube video and click **Download**.
 
+<img src="docs/screenshots/extension.png" alt="The extension's Download button with its list of qualities" width="700">
+
+The list shows the qualities that video has. Drag the button if it is in your way.
+
 It's tested in Microsoft Edge. Chrome and Brave use the same engine. Firefox support is included but untested.
 See the [privacy policy](docs/PRIVACY.md) for how the extension handles your data.
 
