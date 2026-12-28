@@ -506,6 +506,9 @@ class DownloaderApi:
                 )
             elif status == "finished" and single:
                 push("window.update_progress(100, '', '', '', '', 'Processing & Finalizing...');")
+            elif status == "cutting":
+                label = "'Cutting the clip...'" if single else "null"
+                push(f"window.update_progress({d.get('percent', 0):.1f}, '', '', '', '', {label});")
 
         return hook
 
@@ -754,6 +757,8 @@ class DownloaderApi:
                         speed=str(d.get("_speed_str") or "").strip(),
                         eta=str(d.get("_eta_str") or "").strip(),
                     )
+            elif d.get("status") == "cutting":
+                self._queue.update(job["id"], percent=round(d.get("percent", 0), 1))
             progress_hook(d)
 
         downloader = _get_downloader()

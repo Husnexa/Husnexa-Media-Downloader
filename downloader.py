@@ -6,6 +6,8 @@ import json
 import time
 import shutil
 import hashlib
+import tempfile
+import threading
 import ctypes
 from datetime import datetime
 from urllib.parse import urlparse, parse_qs
@@ -485,9 +487,115 @@ def recall_info(url):
 def forget_info(url):
     _info_cache.pop(url, None)
 
+# ---- reading a YouTube link quickly
+#
+# The full way solves YouTube's player puzzle in JavaScript. Without a JavaScript runtime yt-dlp
+# uses a client that needs no puzzle and offers the same qualities, so that is tried first;
+# anything refused or incomplete is read again the full way. YouTube's visitor id is kept while
+# the app runs, so later links need one request instead of several.
+_quick = threading.local()
+_visitor = [None]
+
+
+def _prepare_quick_reads():
+    from yt_dlp.extractor.youtube import YoutubeIE
+    if getattr(YoutubeIE, '_hx_quick', False):
+        return
+    read_visitor = YoutubeIE._extract_visitor_data
+    read_players = YoutubeIE._extract_player_responses
+
+    def visitor(self, *args):
+        value = read_visitor(self, *args)
+        if value and getattr(_quick, 'on', False):
+            _quick.visitor = value
+        return value
+
+    def players(self, *args, **kwargs):
+        answer = read_players(self, *args, **kwargs)
+        # Without the web page yt-dlp doesn't fill in the channel's name, but it is in here.
+        if getattr(_quick, 'on', False):
+            try:
+                _quick.author = next((p['videoDetails']['author'] for p in answer[0]
+                                      if (p.get('videoDetails') or {}).get('author')), None)
+                _quick.visitor = _quick.visitor or next(
+                    (p['responseContext']['visitorData'] for p in answer[0]
+                     if (p.get('responseContext') or {}).get('visitorData')), None)
+            except (TypeError, KeyError, AttributeError, IndexError):
+                pass
+        return answer
+
+    YoutubeIE._extract_visitor_data = visitor
+    YoutubeIE._extract_player_responses = players
+    YoutubeIE._hx_quick = True
+
+
+def _quick_read(url, ydl_opts):
+    """(info, ydl) of a YouTube video read in one or two requests, or None for the full way."""
+    if detect_platform(url) != 'YouTube' or not ydl_opts.get('js_runtimes') or is_playlist_url(url) \
+            or 'cookiefile' in ydl_opts or 'cookiesfrombrowser' in ydl_opts:
+        return None
+    try:
+        _prepare_quick_reads()
+    except Exception as e:   # a newer yt-dlp may name these parts differently
+        log_error(f"Quick reading is not available: {type(e).__name__}")
+        return None
+    ways = [{'skip': ['hls', 'dash']}]
+    if _visitor[0]:
+        ways.insert(0, {'skip': ['hls', 'dash'], 'visitor_data': [_visitor[0]],
+                        'player_skip': ['webpage', 'configs', 'js', 'initial_data']})
+    for way in ways:
+        _quick.on, _quick.visitor, _quick.author = True, None, None
+        opts = {**ydl_opts, 'js_runtimes': {},
+                'extractor_args': {**(ydl_opts.get('extractor_args') or {}), 'youtube': way}}
+        try:
+            with yt_dlp.YoutubeDL(opts) as ydl:
+                info = ydl.extract_info(url, download=False)
+                heights = {f.get('height') for f in (info or {}).get('formats') or []
+                           if f.get('height') and f.get('vcodec') != 'none' and f.get('acodec') == 'none'}
+                if len(heights) >= 2 and not info.get('is_live'):
+                    _visitor[0] = _quick.visitor or _visitor[0]
+                    if _quick.author and not info.get('channel'):
+                        info['channel'] = info['uploader'] = _quick.author
+                    return ydl.sanitize_info(info, True)
+        except Exception as e:
+            log_error(f"Quick reading didn't work, trying another way: {e}")
+        finally:
+            _quick.on = False
+        _visitor[0] = None
+    return None
+
+
+# ---- X's ready-made MP4
+#
+# X offers each quality as one finished file too. Taking it is quicker than fetching picture and
+# sound separately and joining them.
+def _file_size(fmt):
+    try:
+        import urllib.request
+        request = urllib.request.Request(fmt['url'], method='HEAD', headers=fmt.get('http_headers') or {})
+        with urllib.request.urlopen(request, timeout=4) as answer:
+            return int(answer.headers.get('Content-Length') or 0)
+    except Exception:
+        return 0
+
+
+def ready_file_is_bigger(info, quality_option):
+    """True when X's ready file is much bigger than its separate picture and sound."""
+    formats = [f for f in (info or {}).get('formats') or [] if f.get('height') and f.get('vcodec') != 'none']
+    if str(quality_option).isdigit():
+        formats = [f for f in formats if short_side(f) <= int(quality_option)]
+    top = max((f['height'] for f in formats), default=0)
+    ready = [f for f in formats if f['height'] == top and f.get('protocol') == 'https']
+    estimate = max((f.get('filesize_approx') or 0 for f in formats
+                    if f['height'] == top and str(f.get('protocol')).startswith('m3u8')), default=0)
+    if not ready or not estimate:
+        return False
+    return _file_size(ready[-1]) > estimate * 1.4 + 2 * 1024 * 1024
+
+
 def fetch_and_download(ydl, url, use_cache=True):
     """Downloads from what Analyze already read; reads the page again only if that no longer works."""
-    cached = recall_info(url) if use_cache else None
+    cached = (recall_info(url) or _quick_read(url, ydl.params)) if use_cache else None
     if cached:
         try:
             return ydl.process_ie_result(cached, download=True)
@@ -496,6 +604,7 @@ def fetch_and_download(ydl, url, use_cache=True):
         except Exception as e:
             log_error(f"Saved page details no longer work, reading the page again: {e}")
             forget_info(url)
+            _visitor[0] = None
     return husnexa_extractors.extract(ydl, url, download=True)
 
 def extract_video_info(url, cookie_browser=None):
@@ -517,8 +626,9 @@ def extract_video_info(url, cookie_browser=None):
     ydl_opts.update(get_js_runtime_opts())
     ydl_opts.update(get_single_item_opts(url))
 
+    quick = _quick_read(url, ydl_opts)
     with husnexa_extractors.register(yt_dlp.YoutubeDL(ydl_opts)) as ydl:
-        info = husnexa_extractors.extract(ydl, url, download=False)
+        info = quick or husnexa_extractors.extract(ydl, url, download=False)
         
         if 'entries' in info:
             entries = list(info.get('entries', []))
@@ -742,6 +852,74 @@ def _save_transcript(ydl_opts, url, style, output_path, site_folders, clip_range
     return {"success": True, "file_path": os.path.abspath(path), "file_size": os.path.getsize(path),
             "title": info.get('title')}
 
+# ---- cutting a clip
+#
+# yt-dlp hands a clip to FFmpeg, and that part of it doesn't look at the 'ffmpeg_location'
+# option, so on a PC without its own FFmpeg every clip failed. It also reported no progress
+# and ignored Cancel; the FFmpeg it starts is watched here for both.
+CLIP_STALL_SECONDS = 90
+_clip = threading.local()
+
+
+def _watch_clip(proc, job):
+    seen, idle, before = 0, 0.0, time.monotonic()
+    try:
+        while proc.poll() is None:
+            time.sleep(0.25)
+            if job['cancel'] and job['cancel'].is_set():
+                proc.kill()
+                return
+            position = 0
+            try:
+                with open(job['file'], 'r', encoding='utf-8', errors='replace') as f:
+                    found = re.findall(r'out_time_us=(\d+)', f.read())
+                position = int(found[-1]) if found else 0
+            except OSError:
+                pass
+            now = time.monotonic()
+            step, before = min(now - before, 1.0), now   # a sleeping PC doesn't count as stuck
+            if position != seen:
+                seen, idle = position, 0.0
+                if job['hook'] and job['seconds']:
+                    job['hook']({'status': 'cutting', 'percent': min(99.0, seen / 1e4 / job['seconds'])})
+            else:
+                idle += step
+            if idle > CLIP_STALL_SECONDS:
+                proc.kill()
+                return
+    except OSError:
+        pass   # it ended in the meantime
+
+
+def _prepare_clip(ydl_opts, ffmpeg_exe, seconds, hook, cancel_event):
+    """Lets yt-dlp find FFmpeg for a clip, and has that FFmpeg watched while it runs."""
+    from yt_dlp.downloader import external
+    from yt_dlp.postprocessor.ffmpeg import FFmpegPostProcessor
+    FFmpegPostProcessor._ffmpeg_location.set(ffmpeg_exe)
+    if not getattr(external.Popen, '_hx_clip', False):
+        class WatchedPopen(external.Popen):
+            _hx_clip = True
+
+            def __init__(self, *args, **kwargs):
+                super().__init__(*args, **kwargs)
+                job = getattr(_clip, 'job', None)
+                if job:
+                    threading.Thread(target=_watch_clip, args=(self, job), daemon=True).start()
+
+        external.Popen = WatchedPopen
+    path = os.path.join(tempfile.gettempdir(), f'husnexa-clip-{os.getpid()}-{threading.get_ident()}.progress')
+    ydl_opts['external_downloader_args'] = {'ffmpeg_o': ['-progress', path]}
+    _clip.job = {'file': path, 'seconds': seconds, 'hook': hook, 'cancel': cancel_event}
+
+
+def _finish_clip():
+    job, _clip.job = getattr(_clip, 'job', None), None
+    if job:
+        try:
+            os.remove(job['file'])
+        except OSError:
+            pass
+
 def download_media(url, media_type, quality_option, output_path, progress_hook=None,
                    turbo_threads=8, cancel_event=None, pause_event=None,
                    clip_start=None, clip_end=None, embed_subtitles=False,
@@ -806,6 +984,9 @@ def download_media(url, media_type, quality_option, output_path, progress_hook=N
     if clip_range:
         ydl_opts['download_ranges'] = yt_dlp.utils.download_range_func(None, [clip_range])
         ydl_opts['force_keyframes_at_cuts'] = True
+        start, end = clip_range
+        _prepare_clip(ydl_opts, ffmpeg_exe, end - start if end != float('inf') else 0,
+                      progress_hook, cancel_event)
 
     # Subtitles (Closed Captions)
     if embed_subtitles and media_type == 'video':
@@ -879,7 +1060,12 @@ def download_media(url, media_type, quality_option, output_path, progress_hook=N
     try:
         # Single-pass extract_info with download=True completely eliminates duplicate network requests
         with husnexa_extractors.register(yt_dlp.YoutubeDL(ydl_opts)) as ydl:
-            info = fetch_and_download(ydl, url, use_cache=not cookie_file)
+            # Subtitles are only complete when the page is read the full way.
+            use_cache = not cookie_file and not (embed_subtitles and media_type == 'video')
+            if media_type == 'video' and detect_platform(url) == 'X (Twitter)' \
+                    and not ready_file_is_bigger(recall_info(url), quality_option):
+                ydl.params['format_sort'] = ydl.params['format_sort'] + ['proto']
+            info = fetch_and_download(ydl, url, use_cache=use_cache)
             if info and 'entries' in info:
                 entries = [e for e in (info.get('entries') or []) if e]
                 info = entries[0] if entries else info
@@ -922,6 +1108,8 @@ def download_media(url, media_type, quality_option, output_path, progress_hook=N
             return {"cancelled": True}
         _remove_if_empty(staging)  # partial files stay, so a retry can resume them
         raise
+    finally:
+        _finish_clip()
 
 # yt-dlp stream files waiting to be merged, e.g. "Title.f401.mp4", "Title.f251-drc.webm", "Title.fhls-720p.mp4"
 _FORMAT_PART_RE = re.compile(r"\.f(\d[\w-]*|hls-[\w-]+|dash-[\w-]+)\.[A-Za-z0-9]+$")
