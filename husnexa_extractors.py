@@ -325,11 +325,99 @@ class HusnexaSnapchatIE(InfoExtractor):
         return self.playlist_result(entries, username, f'{display} on Snapchat')
 
 
-EXTRACTORS = (HusnexaSnapchatIE,)
+def is_threads(url):
+    host = (urlparse(url).hostname or '').lower()
+    return host in ('threads.com', 'threads.net', 'www.threads.com', 'www.threads.net')
+
+
+class HusnexaThreadsIE(InfoExtractor):
+    IE_NAME = 'Threads'
+    IE_DESC = 'Videos in public Threads posts'
+    _VALID_URL = r'https?://(?:www\.)?threads\.(?:com|net)/(?:share|t|@[^/?#]+/post)/(?P<id>[\w-]+)'
+
+    @classmethod
+    def ie_key(cls):
+        return 'Threads'
+
+    def _real_extract(self, url):
+        webpage, urlh = self._download_webpage_handle(
+            url, self._match_id(url), 'Downloading Threads page', impersonate=True)
+        # A share link leads to the post's own address, which carries its code.
+        code = self._search_regex(r'/(?:post|t)/([\w-]+)', urlh.url, 'post code', default=None)
+        post = code and self._find_post(webpage, code)
+        if not post:
+            raise ExtractorError('This Threads post could not be read. It may be private or deleted.', expected=True)
+
+        app = post.get('text_post_app_info') or {}
+        # A post without its own video may show one it links, quotes or reposts.
+        for source in (post, app.get('linked_inline_media'), traverse_obj(app, ('share_info', 'quoted_post')),
+                       traverse_obj(app, ('share_info', 'reposted_post'))):
+            videos = [item for item in (source or {}).get('carousel_media') or [source or {}]
+                      if item.get('video_versions')]
+            if videos:
+                break
+        else:
+            raise ExtractorError('This Threads post has no video.', expected=True)
+
+        user = traverse_obj(post, ('user', 'username'))
+        caption = ' '.join((traverse_obj(post, ('caption', 'text')) or '').split())
+        title = caption[:80] or f'Threads video by {user or "unknown"}'
+        entries = []
+        for number, item in enumerate(videos, 1):
+            urls = []
+            for version in item['video_versions']:
+                if url_or_none(version.get('url')) and version['url'] not in urls:
+                    urls.append(version['url'])
+            entries.append({
+                'id': f'{code}-{number}' if len(videos) > 1 else code,
+                'title': f'{title} ({number})' if len(videos) > 1 else title,
+                'uploader': user,
+                'channel': user,
+                'timestamp': post.get('taken_at'),
+                'thumbnail': url_or_none(traverse_obj(item, ('image_versions2', 'candidates', 0, 'url'))),
+                'webpage_url': urlh.url.split('?')[0],
+                # The first address Threads lists is its best one.
+                'formats': [{
+                    'format_id': str(n),
+                    'url': address,
+                    'ext': 'mp4',
+                    'width': item.get('original_width'),
+                    'height': item.get('original_height'),
+                    'quality': -n,
+                } for n, address in enumerate(urls)],
+            })
+        if len(entries) == 1:
+            return entries[0]
+        return self.playlist_result(entries, code, title)
+
+    def _find_post(self, webpage, code):
+        def walk(node):
+            if isinstance(node, dict):
+                if node.get('code') == code and 'media_type' in node:
+                    return node
+                node = node.values()
+            elif not isinstance(node, list):
+                return None
+            return next(filter(None, map(walk, node)), None)
+
+        for raw in re.findall(r'<script type="application/json"[^>]*>(.*?)</script>', webpage, re.S):
+            if code in raw:
+                try:
+                    post = walk(json.loads(raw))
+                except ValueError:
+                    continue
+                if post:
+                    return post
+        return None
+
+
+EXTRACTORS = (HusnexaSnapchatIE, HusnexaThreadsIE)
 
 
 def pick_ie_key(url):
     """The extractor key to force for url, or None to let yt-dlp choose."""
+    if is_threads(url):
+        return HusnexaThreadsIE.ie_key()
     return HusnexaSnapchatIE.ie_key() if is_snapchat(url) or is_snapchat_media(url) else None
 
 

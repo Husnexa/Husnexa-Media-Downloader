@@ -27,6 +27,7 @@ PLATFORM_HOSTS = (
     ('Instagram', ('instagram.com',)),
     ('TikTok', ('tiktok.com',)),
     ('Snapchat', ('snapchat.com',)),
+    ('Threads', ('threads.com', 'threads.net')),
     ('Reddit', ('reddit.com', 'redd.it')),
     ('Twitch', ('twitch.tv',)),
     ('SoundCloud', ('soundcloud.com',)),

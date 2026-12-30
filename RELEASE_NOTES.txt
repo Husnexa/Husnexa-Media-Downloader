@@ -28,3 +28,4 @@ Husnexa Media Downloader - Release Notes & Build History
 [2026-12-27 07:24] v1.4.0: Extension: all video qualities, a button you can drag, and it now works on Shorts
 [2026-12-27 07:47] v1.5.0: Save a video's transcript in any caption language, from the app or the browser extension
 [2026-12-29 02:34] v1.5.1: Cut a clip works on every PC; YouTube links are read much faster; X videos download quicker
+[2026-12-30 20:23] v1.5.2: Download videos from Threads posts
