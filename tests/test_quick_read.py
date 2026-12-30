@@ -30,3 +30,25 @@ def test_ready_file_is_skipped_only_when_much_bigger(monkeypatch):
     monkeypatch.setattr(downloader, "_file_size", lambda fmt: 40_000_000)
     assert downloader.ready_file_is_bigger(info, "best")
     assert not downloader.ready_file_is_bigger(None, "best")
+
+
+def test_extension_cookies_go_first_once_a_site_asked_for_sign_in(monkeypatch):
+    monkeypatch.setattr(downloader, "find_installed_browsers", lambda: [])
+    monkeypatch.setattr(downloader, "get_cookie_file", lambda: None)
+    monkeypatch.setattr(downloader, "log_error", lambda message: None)
+    monkeypatch.setattr(downloader, "_signin_hosts", {})
+    tried = []
+
+    def action(source):
+        tried.append(source)
+        if source is None:
+            raise Exception("Sign in to confirm you're not a bot")
+        return source
+
+    for _ in range(2):
+        downloader.with_cookie_fallback("https://www.youtube.com/watch?v=a", action, extension=True)
+    assert tried == [None, "extension", "extension"]
+    # A link typed into the app has no extension cookies to start with.
+    tried.clear()
+    downloader.with_cookie_fallback("https://www.youtube.com/watch?v=a", lambda source: tried.append(source))
+    assert tried == [None]

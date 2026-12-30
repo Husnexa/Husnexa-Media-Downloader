@@ -81,6 +81,8 @@ ERROR_RULES = (
 
 # Cookie source that last worked for each site, kept until the app closes
 _working_cookie_sources = {}
+_signin_hosts = {}   # host -> when it last needed the extension's sign-in
+SIGNIN_SECONDS = 30 * 60
 
 class FriendlyDownloadError(Exception):
     """A failed download or lookup whose message is ready to show to the user."""
@@ -239,6 +241,9 @@ def with_cookie_fallback(url, action, chosen=None, auto=True, on_retry=None, ext
     """
     host = (urlparse(url).hostname or '').lower()
     attempts = cookie_attempts(chosen, auto, _working_cookie_sources.get(host), extension)
+    # A site that asked for a sign-in a moment ago: start with the extension's cookies for this job.
+    if 'extension' in attempts and time.time() - _signin_hosts.get(host, 0) < SIGNIN_SECONDS:
+        attempts.insert(0, attempts.pop(attempts.index('extension')))
     failure = None
     tried_cookies = False
     for index, source in enumerate(attempts):
@@ -256,7 +261,7 @@ def with_cookie_fallback(url, action, chosen=None, auto=True, on_retry=None, ext
                 break
             continue
         if source == 'extension':
-            pass  # Extension cookies are per-job, so there is nothing to reuse
+            _signin_hosts[host] = time.time()   # only the site: the cookies themselves stay with the job
         elif source:
             _working_cookie_sources[host] = source
         elif _working_cookie_sources.get(host):
@@ -560,6 +565,9 @@ def _quick_read(url, ydl_opts):
                     return ydl.sanitize_info(info, True)
         except Exception as e:
             log_error(f"Quick reading didn't work, trying another way: {e}")
+            # A sign-in demand on the last quick way: the full way is refused too, so don't wait for it.
+            if way is ways[-1] and classify_error(e) == 'bot':
+                raise
         finally:
             _quick.on = False
         _visitor[0] = None

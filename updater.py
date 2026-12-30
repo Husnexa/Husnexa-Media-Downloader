@@ -13,7 +13,7 @@ import xml.etree.ElementTree as ElementTree
 from concurrent.futures import ThreadPoolExecutor
 import requests
 
-APP_VERSION = "1.5.2"
+APP_VERSION = "1.5.3"
 # App self-update checks the latest GitHub release of this "owner/repo". Empty turns it off.
 GITHUB_REPO = "Husnexa/Husnexa-Media-Downloader"
 PYPI_URL = "https://pypi.org/pypi/yt-dlp/json"
